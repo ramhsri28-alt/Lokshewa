@@ -4,9 +4,10 @@ Technical access to the outside world. This is the only layer that knows a vendo
 
 | Service | Responsibility | State |
 |---|---|---|
+| `config/` | Environment validation, registration policy | Implemented, Stage 1 |
+| `database/` | Supabase clients, repositories, error mapping | Implemented, Stage 1 |
+| `authentication/` | Auth operations, session, safe redirects | Implemented, Stage 1 |
 | `ai/` | Provider interface, routing and adapters | Empty, Stage 6 |
-| `database/` | Supabase client and repositories | Empty, Stage 1 |
-| `authentication/` | Sign-in, session, authorization checks | Empty, Stage 1 |
 | `storage/` | File upload, signed links, retention | Empty, Stage 3 |
 | `ocr/` | OCR provider adapter | Empty, Stage 3 |
 | `background-jobs/` | Queues, schedules, job runs and retries | Empty, Stage 7 |
@@ -20,6 +21,7 @@ Technical access to the outside world. This is the only layer that knows a vendo
 5. Configuration comes from the environment. No key in code or in a test.
 6. Every service has a fake for tests. No live call in a test.
 7. A failure is returned, not thrown and hidden. The caller decides what the user sees.
+8. A service does not redirect and does not render. Those are UI concerns.
 
 ## Adding a service
 

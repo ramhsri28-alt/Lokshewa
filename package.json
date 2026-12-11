@@ -1,0 +1,21 @@
+{
+  "name": "loksewa-desk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Personal Nepal PSC Nayab Subba preparation platform.",
+  "workspaces": [
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "dev": "npm run dev --workspace @loksewa/web",
+    "build": "npm run build --workspace @loksewa/web",
+    "start": "npm run start --workspace @loksewa/web",
+    "lint": "npm run lint --workspace @loksewa/web",
+    "typecheck": "npm run typecheck --workspace @loksewa/web",
+    "test": "npm run test --workspace @loksewa/web",
+    "check": "npm run lint && npm run typecheck && npm run test && npm run build"
+  }
+}

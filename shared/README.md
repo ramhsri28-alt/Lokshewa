@@ -4,10 +4,22 @@ A leaf layer. Everything may import it. It imports nothing from this repository.
 
 | Folder | Holds | Rule |
 |---|---|---|
-| `types/` | Domain types: `Paper`, `Topic`, `Question`, `Attempt` | No vendor types, no classes with logic |
+| `types/` | Domain types: `SignedInUser`, `Profile`, `UserPreferences`, `ApiError` | No vendor types, no classes with logic |
 | `schemas/` | Validation schemas for request and response bodies | One schema used by both sides |
 | `utilities/` | Small pure helpers: dates, ids, formatting of numbers | No I/O, no network, no database |
-| `constants/` | Enumerations, limits, stable names | No official exam rule values — those are configuration |
+| `constants/` | Enumerations, limits, stable names, route paths | No official exam rule values — those are configuration |
+
+## Current files
+
+| File | Holds |
+|---|---|
+| `constants/app.ts` | App name, routes, protected routes, languages, defaults, limits |
+| `types/profile.ts` | `SignedInUser`, `Profile`, `UserPreferences`, `Language` |
+| `types/api.ts` | `ApiError`, `ApiErrorCode`, `ApiResult` |
+| `schemas/auth.ts` | Sign-in, sign-up, reset and new-password input, field-error helper |
+| `schemas/preferences.ts` | Language, IANA time zone and settings input |
+
+Zod is the one external dependency allowed here: it defines the contracts, not a vendor.
 
 ## Rules
 

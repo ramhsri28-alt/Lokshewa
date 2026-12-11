@@ -37,7 +37,8 @@ read stage criteria
 
 | You are adding | You also add |
 |---|---|
-| A folder | `README.md` with purpose, inputs, outputs, "must not do" |
+| A folder that holds architecture, a module or a service | `README.md` with purpose, inputs, outputs, "must not do" |
+| A code folder under `apps/web/app`, `apps/web/lib`, `apps/web/components` or `tests/unit` | An entry in `apps/web/README.md` or `tests/README.md`. These folders are code, not layers, so they get no separate README |
 | A module | Types in `shared/types`, schemas in `shared/schemas`, tests in `tests/unit` |
 | An API route | A request/response schema and an entry in `docs/api` |
 | A migration | A note in `docs/database`; never edit an applied migration |

@@ -3,8 +3,9 @@
 Ten stages, in order. A stage opens only when the previous stage meets its completion
 criteria. **A folder existing is not completion.**
 
-Status now: **Stage 0 in progress.** Stage 0 is done when the owner accepts this
-structure and documentation.
+Status now: **Stage 1 implemented, not yet accepted.** The code, migrations, tests and CI
+exist. Sign-in has not been tested against a real Supabase project, because no project or
+credential is configured in this repository.
 
 Legend: `[ ]` not started · `[~]` in progress · `[x]` complete
 
@@ -17,7 +18,7 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` complete
 - [x] Layer rules and dependency direction
 - [x] Paper II and Paper III placeholders
 - [x] Development workflow and stage gates
-- [ ] Owner review and acceptance
+- [x] Owner review and acceptance
 
 **Purpose** Fix the structure before any feature exists.
 **Depends on** Nothing.
@@ -31,22 +32,46 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` complete
 
 ## Stage 1 — Authentication, database and core infrastructure
 
+- [x] Next.js app that builds and runs locally
+- [x] TypeScript strict mode, Tailwind, ESLint, Vitest wired
+- [x] Environment validation with safe messages
+- [x] Supabase browser and server clients, kept separate
+- [x] Email and password: sign-up, sign-in, sign-out
+- [x] Password reset request and new-password flow
+- [x] Email confirmation and recovery link handling
+- [x] Google OAuth initiation and callback handling
+- [x] Configurable registration policy (`closed` default)
+- [x] Protected routes via proxy and per-page guard
+- [x] Session read from verified claims, never from the browser
+- [x] API routes: session, profile, preferences
+- [x] Migration 1: profiles, RLS, new-user trigger
+- [x] Migration 2: user preferences, RLS, defaults
+- [x] Unit tests for env, schemas, session, redirects, errors, route guard, rendering, migrations
+- [x] `.github/workflows/ci.yml`: install, lint, typecheck, test, build
+- [x] Documentation for setup, OAuth, registration, migrations, backups, security, API
+- [ ] Sign-in and sign-out verified against a real Supabase project
+- [ ] Both migrations applied and checked on that project
+- [ ] Google OAuth configured and tested end to end
+
 **Purpose** A running app with a signed-in user, an empty-but-migrated database, and CI.
 **Depends on** Stage 0 acceptance.
 **Planned modules** `apps/web`, `services/authentication`, `services/database`,
-`shared/types`, `shared/schemas`, `supabase/migrations`.
-**Deliverables**
-- Next.js app that builds and runs.
-- Sign-in flow (method from Q5).
-- First migration: users and profiles only.
-- API contract for the health and session endpoints.
-- `.github/workflows/ci.yml` running typecheck, lint and unit tests.
-**Testing** Typecheck, lint, unit tests for session helpers, one integration test on the
-session endpoint.
-**Completion criteria** A user can sign in and out; CI passes on `main`; the migration
-applies from an empty database; no feature module is used yet.
-**Documentation** `docs/database/README.md`, `docs/security/README.md`, the first API
-contracts, deployment notes for the chosen host.
+`services/config`, `shared/types`, `shared/schemas`, `supabase/migrations`.
+**Deliverables** See the list above.
+**Testing** Lint, typecheck, unit tests and production build pass. The three unchecked items
+need a real project: the code paths exist but have not made a live Supabase call.
+**Completion criteria** A user can sign in and out **on a real project**; CI passes on
+`main`; the migrations apply from an empty database; no feature module is used yet.
+**Documentation** `docs/setup/`, `docs/database/README.md`, `docs/security/README.md`,
+`docs/api/README.md`, `docs/deployment/free-tier.md`.
+
+**What remains before this stage can be ticked closed**
+
+1. Create the free Supabase project and apply both migrations.
+2. Add the two public values to `apps/web/.env.local`.
+3. Test sign-up, sign-in, sign-out, reset and the protected routes.
+4. Optionally configure Google OAuth and test it.
+5. Push to GitHub so CI runs for the first time.
 
 ---
 
@@ -200,6 +225,7 @@ free-tier job limits documented.
 - Full test pass, coverage report, and a written known-limits list.
 - Backup and restore check.
 - Deployment workflow, added only now.
+- Nonce-based CSP, replacing the current `'unsafe-inline'` allowance.
 **Testing** Integration and end-to-end suite; a restore drill.
 **Completion criteria** Every table has a tested access rule; a restore works; the known
 limits are written down.

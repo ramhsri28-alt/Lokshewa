@@ -1,23 +1,51 @@
 # Database
 
-**No schema exists yet.** This page defines the policy only.
+**State** Stage 1: two tables exist as SQL migrations. Nothing is applied automatically and
+no remote project is linked from this repository.
+
+## Tables now
+
+| Table | Columns | Owner |
+|---|---|---|
+| `public.profiles` | `id` (uuid, PK, → `auth.users.id`), `display_name`, `created_at`, `updated_at` | One row per user |
+| `public.user_preferences` | `user_id` (uuid, PK, → `profiles.id`), `preferred_language`, `timezone`, `created_at`, `updated_at` | One row per user |
+
+Defaults: `preferred_language = 'ne'` (Nepali), `timezone = 'Asia/Kathmandu'`.
+Allowed languages: `ne`, `en` (a check constraint). Time zone length is bounded; the app
+validates the IANA name with `Intl`.
+
+Both tables are created by triggers: a new `auth.users` row makes a profile, and a new
+profile makes a preferences row.
+
+## Security
+
+- Row-level security is on for both tables.
+- Policies allow `select` and `update` only when `id = auth.uid()` (or
+  `user_id = auth.uid()`).
+- `anon` has no permission at all: the grant is revoked.
+- There is no insert or delete policy. The app cannot create or remove rows; the triggers
+  do the creation, and account deletion cascades from `auth.users`.
+- Security-definer trigger functions use `set search_path = ''` and are not callable by
+  app roles.
+
+Details: [../security/README.md](../security/README.md).
 
 ## Policy
 
-- Supabase Postgres is the database.
 - Schema changes are SQL migrations in `supabase/migrations`.
 - Migration names: `YYYYMMDDHHMMSS_short_description.sql`. The prefix sorts.
 - Forward only: an applied migration is never edited. Fix it with a new migration.
 - Local rebuilds must work from migrations alone, on an empty database.
 - Seed files in `supabase/seed` are for local tests only. Never fake exam data.
-- Every table has row-level security enabled before any feature uses it (Stage 10 review).
+- Every table has row-level security enabled in the file that creates it.
 - The database is reached only through `services/database`. No component, no module.
 
-## Planned shape (subject to change per stage)
+Procedure: [../setup/migrations.md](../setup/migrations.md).
+
+## Planned shape (later stages, not created)
 
 | Stage | Tables |
 |---|---|
-| 1 | `profiles` |
 | 2 | `papers`, `paper_configs`, `subjects`, `topics`, `subtopics`, `syllabus_sources` |
 | 3 | `documents`, `document_chunks`, `notes` |
 | 4 | `questions`, `question_options`, `question_topics`, `practice_sessions`, `practice_attempts` |
@@ -40,3 +68,4 @@ Notes on the shape:
 - Store the minimum personal data. No national ID, no documents beyond study material.
 - Uploaded PDFs have a retention rule, decided in Stage 3 (open question Q12).
 - Deleting a user's data must delete their files too.
+- Backups: the free plan has none. Read [../setup/backups.md](../setup/backups.md).

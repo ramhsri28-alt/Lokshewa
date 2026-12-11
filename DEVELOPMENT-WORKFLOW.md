@@ -22,10 +22,10 @@ here. The safety net is small changes plus the checks in section 4, not branch i
 3. Update the documentation in the same commit as the change it describes.
 4. Never commit secrets. Never commit generated build output.
 
-### If pull requests are added later
+### Remote
 
-The structure already supports them: one branch per change, `main` as the base, no
-required deployments. This document must then be updated in the same commit.
+There is no GitHub remote yet. Everything is committed locally. When a remote exists, a
+push to `main` runs CI; nothing deploys automatically.
 
 ## 2. Commit message style
 
@@ -50,19 +50,25 @@ from day one and is still empty until Stage 4.
 
 ## 4. Checks before every commit
 
-Run the smallest check that covers the change:
+Run the smallest check that covers the change. The commands exist now:
 
 | Change | Check |
 |---|---|
 | Documentation or Markdown | Links resolve, facts match the tree |
-| Types or schemas | Typecheck |
-| Module logic | Typecheck plus the unit tests for that module |
-| API route | Typecheck plus the integration test for that route |
-| Migration | Apply on a local database from scratch |
-| UI only | Build plus a manual look at the page |
+| Types or schemas | `npm run typecheck` |
+| Module or service logic | `npm run typecheck` and `npm run test` |
+| API route | `npm run typecheck` and `npm run test` |
+| Migration | `tests/unit/database/migrations.test.ts` locally, then apply by hand |
+| UI only | `npm run build` plus a look at the page |
 
-The checks are defined per stage in the roadmap. When CI arrives, it runs the same
-commands as the local checks, so there is no second definition of "passing".
+All four, in the CI order:
+
+```bash
+npm run check    # lint, typecheck, test, build
+```
+
+CI runs the same commands (`.github/workflows/ci.yml`), so there is no second definition
+of "passing".
 
 ## 5. Documentation rule
 
@@ -70,8 +76,9 @@ Every change updates the document that describes it:
 
 - New folder: its `README.md` states the responsibility and the current state.
 - New endpoint: its schema in `shared/schemas` and its entry in `docs/api`.
-- New migration: a note in `docs/database`.
+- New migration: a note in `docs/database` and, if the procedure changes, `docs/setup/migrations.md`.
 - New decision: a short ADR in `docs/architecture/adr`.
+- New environment variable: `.env.example` and `docs/setup/local-development.md`.
 - Stage progress: the checklist in `ROADMAP.md`.
 
 ## 6. Definition of done
@@ -101,20 +108,23 @@ A change is done when all of these are true:
 3. Document its free-tier limits in `docs/deployment/free-tier.md`.
 4. Add a test with a fake response. Never call a live provider in a test.
 
-## 9. Future GitHub Actions plan
+## 9. GitHub Actions
 
-Not created yet. When Stage 1 starts, add:
+Created: `.github/workflows/ci.yml`, on push to `main` and manual dispatch. It installs
+from the lockfile, then runs lint, typecheck, unit tests and the production build, with
+placeholder public values only.
 
-- `ci.yml`: install, typecheck, lint, unit tests on every push to `main`.
-- `db-check.yml` (later): apply migrations on a throwaway database.
-- A deploy workflow only after Stage 10 review.
+Not created, and not to be created before the stage that needs them:
 
-Rules for that future CI:
+- `db-check.yml` (Stage 3): apply migrations on a throwaway database.
+- `deploy.yml` (Stage 10): build, migrate, deploy, smoke check.
+
+Rules for CI:
 
 - Secrets come from GitHub repository secrets, never from files.
 - A failing check blocks the change.
 - Do not deploy from a stage that is not complete.
-- No workflow may require a paid runner.
+- No workflow may require a paid runner or a paid service.
 
 ## 10. Working with coding agents
 

@@ -9,6 +9,8 @@ and let the frontend be replaced without a backend rewrite.**
 
 ## 1. Repository tree
 
+Implemented files are marked `·`. Planned items stay as folders with a README.
+
 ```
 loksewa-desk/
 │
@@ -18,19 +20,27 @@ loksewa-desk/
 ├── REQUIREMENTS.md                  Scope, non-goals, open questions
 ├── ROADMAP.md                       Stage 0-10 with exit criteria
 ├── CONTRIBUTING.md                  Rules for people and coding agents
-├── .gitignore / .editorconfig
+├── package.json ·                   npm workspace root, scripts, lockfile owner
+├── package-lock.json ·
+├── .env.example                     Variable names only
 │
 ├── docs/
+│   ├── setup/ ·                     Local dev, Supabase, OAuth, migrations, backups
 │   ├── architecture/                Layer rules, diagrams, data flow
 │   │   └── adr/                     Architecture Decision Records
-│   ├── database/                    Schema plans, conventions, migration policy
+│   ├── database/                    Schema, conventions, migration policy
 │   ├── api/                         API contract conventions
 │   ├── security/                    Auth, data protection, secrets policy
 │   ├── deployment/                  Hosting plan, free-tier limits
 │   └── examination/                 Paper separation, official-source policy
 │
 ├── apps/
-│   └── web/                         Next.js app: presentation only (placeholder)
+│   └── web/ ·                       Next.js app: presentation + route handlers
+│       ├── app/                     Routes, layouts, server actions, API
+│       ├── components/              Reusable UI, no business rules
+│       ├── lib/                     Next.js adapters: cookies, guards, responses
+│       ├── proxy.ts                 Session refresh and page protection
+│       └── next.config.ts           Security headers, repo root tracing
 │
 ├── modules/                         Business logic, grouped by capability
 │   ├── papers/
@@ -55,35 +65,45 @@ loksewa-desk/
 │   └── notifications/               Shared: reminders and digests
 │
 ├── services/                        Technical access to the outside world
+│   ├── config/ ·                    Environment validation, registration policy
 │   ├── ai/                          Provider adapters and routing
 │   │   └── providers/               One adapter per provider (empty)
-│   ├── database/                    Supabase client and repositories
-│   ├── authentication/              Sign-in, session, authorization checks
+│   ├── database/ ·                  Clients, repositories, error mapping
+│   ├── authentication/ ·            Auth operations, session, safe redirects
 │   ├── storage/                     File upload and retrieval
 │   ├── ocr/                         OCR provider adapter
 │   └── background-jobs/             Scheduled tasks and queue workers
 │
 ├── shared/                          Code with no dependencies of its own
-│   ├── types/                       Domain types shared by all layers
-│   ├── schemas/                     Validation schemas (input/output contracts)
+│   ├── types/ ·                     Domain types shared by all layers
+│   ├── schemas/ ·                   Validation schemas (input/output contracts)
 │   ├── utilities/                   Small pure helpers
-│   └── constants/                   Fixed names, limits, enums
+│   └── constants/ ·                 Fixed names, limits, enums
 │
 ├── supabase/
-│   ├── migrations/                  Forward-only SQL migrations (empty)
+│   ├── migrations/ ·                Forward-only SQL migrations (2 files)
 │   └── seed/                        Non-official test fixtures only (empty)
 │
 ├── tests/
-│   ├── unit/                        Module logic, pure functions
+│   ├── unit/ ·                      Pure logic, schemas, services, migrations
 │   ├── integration/                 API + database + service boundaries
 │   └── end-to-end/                  Full user journeys (later stage)
 │
 └── .github/
-    └── workflows/                   Placeholder: CI files arrive with Stage 1
+    └── workflows/ ·                 ci.yml
 ```
 
-Empty folders hold a `.gitkeep` file so git keeps them. Each folder has a `README.md`
-that states its responsibility and its current state.
+Empty folders hold a `.gitkeep` file so git keeps them. Every architecture, module,
+service and documentation folder has a `README.md` that states its responsibility and its
+current state. Code folders under `apps/web` and `tests/unit` are documented in
+`apps/web/README.md` and `tests/README.md` instead, to avoid a README per route folder.
+
+### Why a root `package.json`
+
+`apps/web` imports `shared/` and `services/` from the repository root. A single npm
+workspace at the root installs one dependency tree, so those imports resolve and one
+lockfile covers everything. The root package holds no application code: only scripts that
+delegate to `apps/web`. See [ADR 0006](docs/architecture/adr/0006-authentication-and-workspace.md).
 
 ---
 
@@ -92,7 +112,7 @@ that states its responsibility and its current state.
 | Layer | Location | Owns | Must not |
 |---|---|---|---|
 | Presentation | `apps/web` | Pages, components, layout, design tokens | Hold business rules, query the database, call AI providers |
-| API | `apps/web/app/api` (later) | Request parsing, auth check, response shape | Contain domain rules |
+| API | `apps/web/app/api` | Request parsing, auth check, response shape | Contain domain rules |
 | Domain / modules | `modules/*` | All paper rules, scoring, study logic | Touch React, or talk to a provider directly |
 | Services | `services/*` | Auth, database, storage, OCR, AI, jobs | Decide what a paper means |
 | Shared | `shared/*` | Types, schemas, helpers, constants | Import from any other layer |
@@ -109,6 +129,19 @@ apps/web  ──►  modules  ──►  services  ──►  outside world
 A module may call a service. A service never calls a module.
 
 Diagram: [docs/architecture/layers.md](docs/architecture/layers.md).
+
+### How Stage 1 follows it
+
+| Concern | Location | Note |
+|---|---|---|
+| Supabase client creation | `services/database/supabase-clients.ts` | Framework-free. The cookie adapter is a parameter |
+| Next.js cookie adapter | `apps/web/lib/supabase/server.ts` | The only file that knows `next/headers` |
+| Auth operations | `services/authentication/auth-service.ts` | No Next.js import |
+| Verified session | `services/authentication/session.ts` | `getClaims()`, no redirect logic |
+| Page redirect | `apps/web/lib/auth/require-user.ts` | Redirect is a UI concern |
+| Row shapes | `services/database/profiles-repository.ts` | Snake case stays here |
+| Input contracts | `shared/schemas/*` | Used by forms, actions and routes |
+| Route decision | `apps/web/lib/route-guard.ts` | Pure, tested without a server |
 
 ---
 
@@ -156,12 +189,14 @@ paper-specific study workflows and paper-specific exam simulation settings.
 
 ## 5. Frontend and backend contract
 
-- The frontend talks to the backend **only** through documented API endpoints.
+- The frontend talks to the backend **only** through documented API endpoints or server
+  actions that call the same services.
 - Every endpoint has a request and response schema in `shared/schemas`.
 - Both sides import those schemas. This keeps one source of truth.
 - No frontend component imports `services/*` or database code.
 - A full UI redesign must only change `apps/web`. The contract stays the same.
-- Supabase is reached only from server code through `services/database`.
+- Supabase is reached only from server code through `services/database`, except the
+  browser client, which is used for auth only.
 
 Details: [docs/api/README.md](docs/api/README.md).
 
@@ -183,9 +218,9 @@ Details: [docs/architecture/ai-providers.md](docs/architecture/ai-providers.md).
 
 ## 7. Database and migrations
 
-- Schema is **not** designed at this stage. Only the policy is defined.
-- Migrations are forward-only SQL files in `supabase/migrations`, named with a
-  sortable timestamp prefix.
+- Two tables exist in Stage 1: `profiles` and `user_preferences`.
+- Migrations are forward-only SQL files in `supabase/migrations`, named with a sortable
+  timestamp prefix.
 - No migration is edited after it is applied. A fix is a new migration.
 - `supabase/seed` holds fixtures for local testing only. No fake examination data,
   no invented syllabus.
@@ -205,3 +240,5 @@ Details: [docs/database/README.md](docs/database/README.md).
 | A module calling `fetch` to an AI provider | Call the `services/ai` interface |
 | Two papers with copied question logic | Move it to `modules/question-bank` |
 | A migration edited after release | Add a new migration |
+| A component importing `@supabase/supabase-js` | Call a server action or `/api/v1/*` |
+| A component sending a user id | Read the id from the verified session on the server |

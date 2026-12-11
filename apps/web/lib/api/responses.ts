@@ -1,0 +1,52 @@
+import { NextResponse } from 'next/server';
+import type { ApiError, ApiErrorCode } from '@shared/types/api';
+
+/** JSON success response. */
+export function jsonOk<T>(data: T, status = 200): NextResponse {
+  return NextResponse.json({ data, error: null }, { status });
+}
+
+/** JSON error response with the stable shape from shared/types/api. */
+export function jsonError(
+  code: ApiErrorCode,
+  message: string,
+  status: number,
+  details?: Record<string, string[]>,
+): NextResponse {
+  const error: ApiError = details ? { code, message, details } : { code, message };
+  return NextResponse.json({ data: null, error }, { status });
+}
+
+export function jsonFromApiError(error: ApiError, status = 400): NextResponse {
+  return NextResponse.json(
+    { data: null, error },
+    { status, headers: { 'Cache-Control': 'no-store' } },
+  );
+}
+
+/** Never cache a response that depends on the session. */
+export function noStore(response: NextResponse): NextResponse {
+  response.headers.set('Cache-Control', 'no-store');
+  return response;
+}
+
+export function statusForError(code: ApiErrorCode): number {
+  switch (code) {
+    case 'invalid_input':
+      return 400;
+    case 'unauthenticated':
+      return 401;
+    case 'forbidden':
+      return 403;
+    case 'not_found':
+      return 404;
+    case 'registration_closed':
+      return 403;
+    case 'rate_limited':
+      return 429;
+    case 'config_error':
+      return 503;
+    default:
+      return 500;
+  }
+}

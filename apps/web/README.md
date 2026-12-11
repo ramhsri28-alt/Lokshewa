@@ -1,42 +1,58 @@
 # apps/web
 
-**State** Placeholder. No Next.js app, no dependencies and no UI are created at this stage.
+**State** Stage 1: a running Next.js app with authentication, a protected placeholder
+dashboard and settings. No study features.
 
-## Responsibility (from Stage 1)
+## Responsibility
 
-Presentation only: pages, layout, components, design tokens, and the API route handlers that
-sit at the boundary.
+Presentation only: pages, layouts, reusable components, route handlers, and the thin
+Next.js adapters for cookies and redirects. Business rules and database calls live in
+`services/` and `modules/`.
 
-## Planned layout
+## Layout
 
 ```
 apps/web/
 ├── app/
-│   ├── (auth)/           sign-in route
-│   ├── (study)/          syllabus, practice, notes, progress
-│   └── api/v1/           route handlers: validate, check session, call a module
-├── components/           reusable, no business rules
-├── styles/               design tokens: colour, spacing, type scale
-└── lib/                  small client helpers: fetch wrapper, form state
+│   ├── layout.tsx            Root layout
+│   ├── page.tsx              "/" entry point
+│   ├── (auth)/               login, signup, reset-password (public)
+│   ├── auth/callback/        OAuth + email link handler (route handler)
+│   ├── dashboard/            protected placeholder dashboard
+│   ├── settings/             protected profile and preference settings
+│   ├── actions/              server actions (auth, settings)
+│   └── api/v1/               session, profile, preferences
+├── components/
+│   ├── auth/                 forms and sign-out
+│   ├── settings/             settings form
+│   └── ui/                   button, field, message, empty state, config notice
+├── lib/
+│   ├── api/responses.ts      JSON success and error helpers
+│   ├── auth/                 page guard, error messages
+│   ├── supabase/server.ts    Next cookies -> Supabase server client
+│   ├── form-state.ts         shared form state type
+│   └── route-guard.ts        pure proxy decision
+├── proxy.ts                  session refresh + page protection (Next 16 name)
+└── next.config.ts            security headers, repo root tracing
 ```
 
 ## Rules
 
-- No business rule in a component. Call an API endpoint instead.
-- No direct database or provider access from the browser.
-- No hardcoded counts, time or marks. Read them from the API.
-- All request and response shapes come from `shared/schemas`.
-- Design tokens live in one place, so the final design can replace them.
+- No business rule in a component.
+- No Supabase import in a component. Forms call server actions or fetch `/api/v1/*`.
+- The user id comes from the verified session, never from a form field.
+- Every screen is plain. The final design replaces this folder only.
 
-## UI is temporary
+## Commands
 
-The final UI/UX will be designed later, possibly in another tool. Therefore:
+Run from the repository root:
 
-- Keep every screen plain.
-- Keep logic out of the markup.
-- Do not polish. Do not add animation, a theme or a design system now.
-- A full redesign must only touch this folder.
+```
+npm run dev        # http://localhost:3000
+npm run lint
+npm run typecheck
+npm run test
+npm run build
+```
 
-## Not here
-
-Business logic, scoring, OMR, OCR, AI calls, database queries, migrations.
+Setup steps: [docs/setup/local-development.md](../../docs/setup/local-development.md).
