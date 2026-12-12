@@ -1,0 +1,556 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { ApiError, ApiResult } from '../../shared/types/api';
+import { LIBRARY_LIMITS } from '../../shared/constants/library';
+import type {
+  DocumentChapter,
+  MappingStatus,
+  NoteSource,
+  StudyNote,
+  StudyPackage,
+} from '../../shared/types/library';
+import type { CreateNoteInput, NoteSourceInput, UpdateNoteInput } from '../../shared/schemas/library';
+import {
+  getChapterForUser,
+  getDocumentForUser,
+  listChapters,
+  listPages,
+  updateChapterRow,
+  updateDocumentRow,
+} from '../../services/database/documents-repository';
+import {
+  deleteNoteRow,
+  getNoteForUser,
+  insertNote,
+  listNotesForUser,
+  listSourcesForNote,
+  replaceNoteSources,
+  updateNoteRow,
+} from '../../services/database/notes-repository';
+import { pageExcerpt } from './chapter-detection';
+import {
+  buildExtractedNotesDraft,
+  buildNoteRevision,
+  canTransitionNote,
+  isNoteEditable,
+  statusAfterEdit,
+  validateNote,
+  validateNoteForApproval,
+} from './notes';
+import { buildStudyPackage } from './study-package';
+import { resolveMappingStatus, validateMapping } from './syllabus-mapping';
+
+/**
+ * Note orchestration.
+ *
+ * The rules live in `notes.ts`. This file puts a rule and a query together,
+ * checks ownership, and keeps the source trail intact. It never generates a
+ * fact: a deterministic draft copies extracted page text, and AI generation is
+ * unavailable until a provider is configured.
+ */
+
+function fail<T>(code: ApiError['code'], message: string): ApiResult<T> {
+  return { data: null, error: { code, message } };
+}
+
+interface ResolvedSource extends NoteSourceInput {
+  excerpt: string | null;
+}
+
+/**
+ * Resolve the source pages of a note against the real page text, so the excerpt
+ * stays readable after the original file is deleted.
+ */
+async function resolveSources(
+  client: SupabaseClient,
+  documentId: string,
+  sources: readonly NoteSourceInput[],
+): Promise<ApiResult<ResolvedSource[]>> {
+  if (sources.length === 0) return { data: [], error: null };
+  const pages = await listPages(client, documentId);
+  if (pages.error) return { data: null, error: pages.error };
+  const byNumber = new Map((pages.data ?? []).map((page) => [page.pageNumber, page]));
+
+  const resolved: ResolvedSource[] = [];
+  for (const source of sources) {
+    const page = byNumber.get(source.pageNumber);
+    if (!page) {
+      return fail(
+        'invalid_input',
+        `Page ${source.pageNumber} does not exist in this document. Process the document first.`,
+      );
+    }
+    resolved.push({
+      pageNumber: source.pageNumber,
+      chapterId: source.chapterId,
+      excerpt: source.excerpt ?? pageExcerpt(page.textContent, LIBRARY_LIMITS.excerptMaxLength),
+    });
+  }
+  return { data: resolved, error: null };
+}
+
+async function assertDocumentOwned(
+  client: SupabaseClient,
+  userId: string,
+  documentId: string | null,
+): Promise<ApiResult<null>> {
+  if (!documentId) return { data: null, error: null };
+  const document = await getDocumentForUser(client, userId, documentId);
+  if (document.error) return { data: null, error: document.error };
+  if (!document.data) return fail('not_found', 'That document was not found.');
+  return { data: null, error: null };
+}
+
+export async function createNote(
+  client: SupabaseClient,
+  userId: string,
+  input: CreateNoteInput,
+): Promise<ApiResult<StudyNote>> {
+  const owned = await assertDocumentOwned(client, userId, input.documentId);
+  if (owned.error) return { data: null, error: owned.error };
+
+  const validation = validateNote({
+    title: input.title,
+    body: input.body,
+    documentId: input.documentId,
+    sourcePages: input.sourcePages,
+  });
+  if (!validation.ok) return fail('invalid_input', validation.message);
+
+  if (input.chapterId) {
+    const chapter = await getChapterForUser(client, userId, input.chapterId);
+    if (chapter.error) return { data: null, error: chapter.error };
+    if (!chapter.data) return fail('not_found', 'That chapter was not found.');
+  }
+
+  const sources = input.documentId
+    ? await resolveSources(client, input.documentId, input.sourcePages)
+    : { data: [] as ResolvedSource[], error: null };
+  if (sources.error) return { data: null, error: sources.error };
+
+  const inserted = await insertNote(client, {
+    userId,
+    documentId: input.documentId,
+    chapterId: input.chapterId,
+    sectionId: input.sectionId,
+    kind: input.kind,
+    title: input.title,
+    body: input.body,
+    language: input.language,
+    status: input.generationSource === 'manual' ? 'draft' : 'generated',
+    generationSource: input.generationSource,
+    syllabusTopicId: input.syllabusTopicId,
+  });
+  if (inserted.error) return { data: null, error: inserted.error };
+
+  if (input.documentId) {
+    const saved = await replaceNoteSources(
+      client,
+      inserted.data.id,
+      input.documentId,
+      (sources.data ?? []).map((source) => ({
+        pageNumber: source.pageNumber,
+        chapterId: source.chapterId,
+        excerpt: source.excerpt,
+      })),
+    );
+    if (saved.error) return { data: null, error: saved.error };
+  }
+
+  return inserted;
+}
+
+export async function updateNote(
+  client: SupabaseClient,
+  userId: string,
+  noteId: string,
+  patch: UpdateNoteInput,
+): Promise<ApiResult<StudyNote>> {
+  const existing = await getNoteForUser(client, userId, noteId);
+  if (existing.error) return { data: null, error: existing.error };
+  const note = existing.data;
+  if (!note) return fail('not_found', 'That note was not found.');
+  if (!isNoteEditable(note.status)) {
+    return fail(
+      'conflict',
+      'An approved note cannot be changed. Create a new revision instead.',
+    );
+  }
+
+  const bodyChanged = patch.body !== undefined && patch.body !== note.body;
+  const validation = validateNote({
+    title: patch.title ?? note.title,
+    body: patch.body ?? note.body,
+    documentId: note.documentId,
+    sourcePages: patch.sourcePages ?? [],
+  });
+  if (!validation.ok && patch.sourcePages === undefined) {
+    // A title or body edit still needs a title and a bounded body.
+    if (validation.message.includes('title') || validation.message.includes('too long')) {
+      return fail('invalid_input', validation.message);
+    }
+  } else if (!validation.ok) {
+    return fail('invalid_input', validation.message);
+  }
+
+  if (patch.sourcePages !== undefined && note.documentId) {
+    const resolved = await resolveSources(client, note.documentId, patch.sourcePages);
+    if (resolved.error) return { data: null, error: resolved.error };
+    const saved = await replaceNoteSources(
+      client,
+      note.id,
+      note.documentId,
+      (resolved.data ?? []).map((source) => ({
+        pageNumber: source.pageNumber,
+        chapterId: source.chapterId,
+        excerpt: source.excerpt,
+      })),
+    );
+    if (saved.error) return { data: null, error: saved.error };
+  }
+
+  const nextStatus = statusAfterEdit(note.status, bodyChanged);
+
+  return updateNoteRow(client, userId, noteId, {
+    title: patch.title,
+    body: patch.body,
+    language: patch.language,
+    kind: patch.kind,
+    status: nextStatus === note.status ? undefined : nextStatus,
+    syllabusTopicId: patch.syllabusTopicId,
+    syllabusMappingStatus: patch.syllabusMappingStatus,
+  });
+}
+
+export async function changeNoteStatus(
+  client: SupabaseClient,
+  userId: string,
+  noteId: string,
+  status: StudyNote['status'],
+): Promise<ApiResult<StudyNote>> {
+  const existing = await getNoteForUser(client, userId, noteId);
+  if (existing.error) return { data: null, error: existing.error };
+  const note = existing.data;
+  if (!note) return fail('not_found', 'That note was not found.');
+
+  if (!canTransitionNote(note.status, status)) {
+    return fail('conflict', `A note in state "${note.status}" cannot become "${status}".`);
+  }
+
+  if (status === 'approved') {
+    const sources = await listSourcesForNote(client, noteId);
+    if (sources.error) return { data: null, error: sources.error };
+    const validation = validateNoteForApproval(note, sources.data ?? []);
+    if (!validation.ok) return fail('invalid_input', validation.message);
+  }
+
+  const now = new Date().toISOString();
+  return updateNoteRow(client, userId, noteId, {
+    status,
+    approvedAt: status === 'approved' ? now : undefined,
+    rejectedAt: status === 'rejected' ? now : undefined,
+  });
+}
+
+export async function deleteNote(
+  client: SupabaseClient,
+  userId: string,
+  noteId: string,
+): Promise<ApiResult<{ id: string }>> {
+  return deleteNoteRow(client, userId, noteId);
+}
+
+/** A draft copy of an approved note. The original stays untouched. */
+export async function createNoteRevision(
+  client: SupabaseClient,
+  userId: string,
+  noteId: string,
+): Promise<ApiResult<StudyNote>> {
+  const existing = await getNoteForUser(client, userId, noteId);
+  if (existing.error) return { data: null, error: existing.error };
+  const note = existing.data;
+  if (!note) return fail('not_found', 'That note was not found.');
+  if (note.status !== 'approved') {
+    return fail('conflict', 'Only an approved note needs a new revision. Edit this note instead.');
+  }
+
+  const draft = buildNoteRevision(note);
+  const inserted = await insertNote(client, {
+    userId: draft.userId,
+    documentId: draft.documentId,
+    chapterId: draft.chapterId,
+    sectionId: draft.sectionId,
+    kind: draft.kind,
+    title: draft.title,
+    body: draft.body,
+    language: draft.language,
+    status: draft.status,
+    generationSource: draft.generationSource,
+    revisionOfNoteId: draft.revisionOfNoteId,
+    syllabusTopicId: draft.syllabusTopicId,
+    syllabusMappingStatus: draft.syllabusMappingStatus,
+  });
+  if (inserted.error) return { data: null, error: inserted.error };
+
+  const sources = await listSourcesForNote(client, noteId);
+  if (sources.error) return { data: null, error: sources.error };
+  if ((sources.data ?? []).length > 0) {
+    const saved = await replaceNoteSources(
+      client,
+      inserted.data.id,
+      note.documentId,
+      (sources.data ?? []).map((source) => ({
+        pageNumber: source.pageNumber ?? 1,
+        chapterId: source.chapterId,
+        excerpt: source.excerpt,
+      })),
+    );
+    if (saved.error) return { data: null, error: saved.error };
+  }
+
+  return inserted;
+}
+
+export interface NoteBundle {
+  note: StudyNote;
+  sources: NoteSource[];
+  documentTitle: string | null;
+  documentId: string | null;
+  chapterTitle: string | null;
+  pageVerificationPossible: boolean;
+  revisionOfTitle: string | null;
+}
+
+export async function loadNoteBundle(
+  client: SupabaseClient,
+  userId: string,
+  noteId: string,
+): Promise<ApiResult<NoteBundle>> {
+  const existing = await getNoteForUser(client, userId, noteId);
+  if (existing.error) return { data: null, error: existing.error };
+  const note = existing.data;
+  if (!note) return fail('not_found', 'That note was not found.');
+
+  const sources = await listSourcesForNote(client, noteId);
+  if (sources.error) return { data: null, error: sources.error };
+
+  let documentTitle: string | null = null;
+  let pageVerificationPossible = false;
+  if (note.documentId) {
+    const document = await getDocumentForUser(client, userId, note.documentId);
+    if (document.error) return { data: null, error: document.error };
+    documentTitle = document.data?.title ?? null;
+    pageVerificationPossible = document.data?.originalDeletedAt === null;
+  }
+
+  let chapterTitle: string | null = null;
+  if (note.chapterId) {
+    const chapter = await getChapterForUser(client, userId, note.chapterId);
+    if (chapter.error) return { data: null, error: chapter.error };
+    chapterTitle = chapter.data?.title ?? null;
+  }
+
+  let revisionOfTitle: string | null = null;
+  if (note.revisionOfNoteId) {
+    const original = await getNoteForUser(client, userId, note.revisionOfNoteId);
+    if (original.error) return { data: null, error: original.error };
+    revisionOfTitle = original.data?.title ?? null;
+  }
+
+  return {
+    data: {
+      note,
+      sources: sources.data ?? [],
+      documentTitle,
+      documentId: note.documentId,
+      chapterTitle,
+      pageVerificationPossible,
+      revisionOfTitle,
+    },
+    error: null,
+  };
+}
+
+/**
+ * Deterministic chapter-notes draft: the extracted text of the chapter pages,
+ * each page marked with its number. Nothing is summarised and nothing is added.
+ */
+export async function createChapterNotesDraft(
+  client: SupabaseClient,
+  userId: string,
+  chapterId: string,
+): Promise<ApiResult<StudyNote>> {
+  const chapter = await getChapterForUser(client, userId, chapterId);
+  if (chapter.error) return { data: null, error: chapter.error };
+  const found = chapter.data;
+  if (!found) return fail('not_found', 'That chapter was not found.');
+
+  const pages = await listPages(client, found.documentId);
+  if (pages.error) return { data: null, error: pages.error };
+  const inRange = (pages.data ?? []).filter(
+    (page) =>
+      page.pageNumber >= found.pageStart &&
+      page.pageNumber <= found.pageEnd &&
+      page.status === 'extracted' &&
+      page.textContent.trim().length > 0,
+  );
+
+  const body = buildExtractedNotesDraft(
+    inRange.map((page) => ({ pageNumber: page.pageNumber, text: page.textContent })),
+  );
+  if (body.trim().length === 0) {
+    return fail(
+      'conflict',
+      'This chapter has no extracted text yet. Process the pages first, or write the note by hand.',
+    );
+  }
+
+  const inserted = await insertNote(client, {
+    userId,
+    documentId: found.documentId,
+    chapterId: found.id,
+    sectionId: null,
+    kind: 'chapter_notes',
+    title: found.title,
+    body,
+    language: 'ne',
+    status: 'generated',
+    generationSource: 'deterministic',
+  });
+  if (inserted.error) return { data: null, error: inserted.error };
+
+  const sources = await replaceNoteSources(
+    client,
+    inserted.data.id,
+    found.documentId,
+    inRange.slice(0, 200).map((page) => ({
+      pageNumber: page.pageNumber,
+      chapterId: found.id,
+      excerpt: pageExcerpt(page.textContent, LIBRARY_LIMITS.excerptMaxLength),
+    })),
+  );
+  if (sources.error) return { data: null, error: sources.error };
+
+  return inserted;
+}
+
+// ---- Optional syllabus mapping -------------------------------------------
+
+async function mapItem(
+  requested: { syllabusTopicId?: string | null; syllabusMappingStatus?: MappingStatus },
+  current: MappingStatus,
+): Promise<ApiResult<MappingStatus>> {
+  // Check what was asked for, not the resolved value: asking for a confirmed
+  // mapping with no topic is an error, not a silent downgrade.
+  if (requested.syllabusMappingStatus !== undefined) {
+    const validation = validateMapping({
+      syllabusTopicId: requested.syllabusTopicId ?? null,
+      syllabusMappingStatus: requested.syllabusMappingStatus,
+    });
+    if (!validation.ok) return fail('invalid_input', validation.message);
+  }
+
+  const status = resolveMappingStatus(requested, current);
+  const resolved = validateMapping({
+    syllabusTopicId: status === 'unmapped' ? null : (requested.syllabusTopicId ?? null),
+    syllabusMappingStatus: status,
+  });
+  if (!resolved.ok) return fail('invalid_input', resolved.message);
+  return { data: status, error: null };
+}
+
+export async function mapDocumentToSyllabus(
+  client: SupabaseClient,
+  userId: string,
+  documentId: string,
+  requested: { syllabusTopicId: string | null; syllabusMappingStatus?: MappingStatus },
+): Promise<ApiResult<{ id: string; syllabusMappingStatus: MappingStatus }>> {
+  const document = await getDocumentForUser(client, userId, documentId);
+  if (document.error) return { data: null, error: document.error };
+  if (!document.data) return fail('not_found', 'That document was not found.');
+
+  const status = await mapItem(requested, document.data.syllabusMappingStatus);
+  if (status.error) return { data: null, error: status.error };
+
+  const updated = await updateDocumentRow(client, userId, documentId, {
+    syllabusTopicId: requested.syllabusTopicId,
+    syllabusMappingStatus: status.data!,
+  });
+  if (updated.error) return { data: null, error: updated.error };
+  return { data: { id: documentId, syllabusMappingStatus: status.data! }, error: null };
+}
+
+export async function mapChapterToSyllabus(
+  client: SupabaseClient,
+  userId: string,
+  chapterId: string,
+  requested: { syllabusTopicId: string | null; syllabusMappingStatus?: MappingStatus },
+): Promise<ApiResult<{ id: string; syllabusMappingStatus: MappingStatus }>> {
+  const chapter = await getChapterForUser(client, userId, chapterId);
+  if (chapter.error) return { data: null, error: chapter.error };
+  if (!chapter.data) return fail('not_found', 'That chapter was not found.');
+
+  const status = await mapItem(requested, chapter.data.syllabusMappingStatus);
+  if (status.error) return { data: null, error: status.error };
+
+  const updated = await updateChapterRow(client, userId, chapterId, {
+    syllabusTopicId: requested.syllabusTopicId,
+    syllabusMappingStatus: status.data!,
+  });
+  if (updated.error) return { data: null, error: updated.error };
+  return { data: { id: chapterId, syllabusMappingStatus: status.data! }, error: null };
+}
+
+export async function mapNoteToSyllabus(
+  client: SupabaseClient,
+  userId: string,
+  noteId: string,
+  requested: { syllabusTopicId: string | null; syllabusMappingStatus?: MappingStatus },
+): Promise<ApiResult<{ id: string; syllabusMappingStatus: MappingStatus }>> {
+  const note = await getNoteForUser(client, userId, noteId);
+  if (note.error) return { data: null, error: note.error };
+  if (!note.data) return fail('not_found', 'That note was not found.');
+
+  const status = await mapItem(requested, note.data.syllabusMappingStatus);
+  if (status.error) return { data: null, error: status.error };
+
+  const updated = await updateNoteRow(client, userId, noteId, {
+    syllabusTopicId: requested.syllabusTopicId,
+    syllabusMappingStatus: status.data!,
+  });
+  if (updated.error) return { data: null, error: updated.error };
+  return { data: { id: noteId, syllabusMappingStatus: status.data! }, error: null };
+}
+
+// ---- Study package --------------------------------------------------------
+
+export async function studyPackageForDocument(
+  client: SupabaseClient,
+  userId: string,
+  documentId: string,
+): Promise<ApiResult<StudyPackage[]>> {
+  const document = await getDocumentForUser(client, userId, documentId);
+  if (document.error) return { data: null, error: document.error };
+  if (!document.data) return fail('not_found', 'That document was not found.');
+
+  const [chapters, notes] = await Promise.all([
+    listChapters(client, documentId),
+    listNotesForUser(client, userId, { documentId }),
+  ]);
+  if (chapters.error) return { data: null, error: chapters.error };
+  if (notes.error) return { data: null, error: notes.error };
+
+  const chapterRows = chapters.data ?? [];
+  const noteRows = notes.data ?? [];
+  const packages: StudyPackage[] = chapterRows.map((chapter: DocumentChapter) =>
+    buildStudyPackage(documentId, chapter, noteRows),
+  );
+
+  const unassigned = noteRows.filter(
+    (note) => !note.chapterId || !chapterRows.some((chapter) => chapter.id === note.chapterId),
+  );
+  if (unassigned.length > 0) {
+    packages.push(buildStudyPackage(documentId, null, unassigned));
+  }
+
+  return { data: packages, error: null };
+}

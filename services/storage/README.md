@@ -1,28 +1,28 @@
 # services/storage
 
-**State** Empty. Planned for Stage 3.
+**State** Implemented. One private Supabase Storage bucket, reached only from here.
 
 ## Responsibility
 
-File upload, retrieval, signed links and retention for study material.
+Store an uploaded original file, return it to the pipeline, link it for a short time, and
+remove it when the user deletes it.
 
-## Planned surface
+## Surface
 
-- `upload(file, meta)` — validates type and size, returns a key.
-- `getSignedUrl(key, ttl)` — short-lived link for a private file.
-- `delete(key)` — used by the retention rule and by user data deletion.
-- `listByUser()`.
+`services/storage/document-storage.ts`
 
-## Must not do
-
-- Serve a public URL for a private document.
-- Skip type and size checks on the server.
-- Store files in the database.
-- Keep an uploaded file after its retention window without a reason.
+- `upload(path, bytes, contentType)` — private object, no overwrite.
+- `download(path)` — a fresh copy of the bytes.
+- `remove(path)` — used by original-file deletion and document deletion.
+- `signedUrl(path)` — a two-minute link, issued only after the caller checked ownership.
+- `isSafeStoragePath`, `pathBelongsToUser` — `<userId>/<documentId>.<ext>` only.
 
 ## Rules
 
-- Private buckets only.
-- Retention is decided in Stage 3 (open question Q12) and enforced here.
-- A file belongs to one user. A signed link is issued only after an ownership check.
-- Free-tier storage is small: keep originals only while they are useful.
+- Private bucket only. No public URL.
+- The bucket policy compares the first path segment with `auth.uid()`.
+- A child path is built from UUIDs, never from a file name.
+- The row is the source of truth: if the insert fails after an upload, the object is removed.
+- A storage failure stops a delete, so the row and the bucket cannot disagree.
+- Free-tier storage is small: 20 MB per file, 500 MB of originals per user, enforced before
+  the upload.

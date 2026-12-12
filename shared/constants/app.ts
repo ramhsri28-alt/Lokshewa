@@ -16,6 +16,8 @@ export const ROUTES = {
   dashboard: '/dashboard',
   settings: '/settings',
   examination: '/examination',
+  documents: '/documents',
+  notes: '/notes',
 } as const;
 
 /** Pages that need a verified session. */
@@ -23,6 +25,8 @@ export const PROTECTED_ROUTES: readonly string[] = [
   ROUTES.dashboard,
   ROUTES.settings,
   ROUTES.examination,
+  ROUTES.documents,
+  ROUTES.notes,
 ];
 
 /** Pages that a signed-in user does not need. */

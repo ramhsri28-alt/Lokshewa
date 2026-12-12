@@ -38,6 +38,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // PDF text extraction uses pdf.js inside a route handler. Keep it out of the
+  // client bundle and let the server require it at runtime.
+  serverExternalPackages: ['unpdf'],
   outputFileTracingRoot: repoRoot,
   turbopack: {
     root: repoRoot,

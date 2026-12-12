@@ -1,6 +1,6 @@
 # API
 
-**State** Authentication and profile endpoints plus the examination foundation endpoints.
+**State** Authentication, profile, preferences, examination, document and note endpoints.
 Everything else is still a plan.
 
 ## Conventions
@@ -126,13 +126,54 @@ Auth: required. `in_progress` to `submitted` and sets `submitted_at`.
 There is no evaluation endpoint. Evaluation needs a verified answer key, and the question
 bank does not exist yet.
 
+## Documents (implemented)
+
+Auth: required on every call. Another user's document is `404 not_found`, never exposed.
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/v1/documents` | The user's documents and original-file usage |
+| `POST /api/v1/documents` | Multipart upload: `file`, optional `title` and `description`. Returns `201`; processing starts after the response |
+| `GET /api/v1/documents/:id` | Document, pages, processing sections, chapters, sections, notes, sources, storage, OCR state, mapping topics |
+| `PATCH /api/v1/documents/:id` | Title, description, optional syllabus mapping |
+| `DELETE /api/v1/documents/:id` | Delete the document and its content |
+| `DELETE /api/v1/documents/:id?scope=original` | Delete only the original file; keep extracted text, chapters and notes |
+| `POST /api/v1/documents/:id/process` | Queue processing, a page range, or `{ retryFailedOnly: true }`; returns `202` |
+| `GET /api/v1/documents/:id/pages` | Extracted text per page |
+| `PATCH /api/v1/documents/:id/pages/:pageNumber` | Correct one page text |
+| `GET /api/v1/documents/:id/chapters` | Chapter list |
+| `POST /api/v1/documents/:id/chapters` | Create a chapter by hand |
+| `POST /api/v1/documents/:id/chapters/suggest` | Suggest chapters from detected headings |
+| `PATCH`, `DELETE /api/v1/documents/:id/chapters/:chapterId` | Rename, re-range, confirm, map or delete |
+| `POST /api/v1/documents/:id/chapters/:chapterId/sections` | Add a section |
+| `POST /api/v1/documents/:id/chapters/:chapterId/notes` | Create a deterministic chapter-notes draft |
+| `PATCH`, `DELETE /api/v1/documents/:id/sections/:sectionId` | Edit or delete a section |
+| `GET /api/v1/documents/:id/file` | Check ownership, then redirect to a two-minute signed link |
+
+Errors: `400 invalid_input`, `401 unauthenticated`, `404 not_found`, `409 conflict`
+(already processing, original deleted, no failed page, no heading evidence), `413`
+`file_too_large` or `quota_exceeded`, `415 unsupported_format`, `503 storage_unavailable`.
+
+## Notes (implemented)
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/v1/notes?documentId=&status=&kind=` | The user's notes |
+| `POST /api/v1/notes` | Create a note with a source page list |
+| `GET /api/v1/notes/:noteId` | Note, sources, document and chapter titles |
+| `PATCH /api/v1/notes/:noteId` | Edit title, body, language, kind, source pages, optional mapping |
+| `DELETE /api/v1/notes/:noteId` | Delete the note and its sources |
+| `POST /api/v1/notes/:noteId/status` | `{ status }`: needs review, approved or rejected |
+| `POST /api/v1/notes/:noteId/revision` | Copy an approved note into a new draft |
+
+An approved note cannot be edited: the API answers `409 conflict`. Approval needs a body and
+at least one source page for a note about a document.
+
 ## Planned endpoint groups (not implemented)
 
 | Group | Stage | Purpose |
 |---|---|---|
 | `/api/v1/syllabus` | 2 | Read Paper I syllabus for a paper id |
-| `/api/v1/documents` | 3 | Upload, list, extract |
-| `/api/v1/notes` | 3 | Read and edit notes |
 | `/api/v1/questions` | 4 | List, create, validate |
 | `/api/v1/practice-sessions` | 4 | Start, answer, submit, review |
 | `/api/v1/exam-sessions` | 5 | Start, submit, OMR upload, result |

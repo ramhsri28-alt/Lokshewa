@@ -9,6 +9,7 @@
 | [security/](security/) | What is implemented, known gaps, secrets policy |
 | [deployment/](deployment/) | Hosting plan, free-tier limits, backup reality |
 | [examination/](examination/) | Paper separation, Paper II and Paper III placeholders, source policy |
+| [documents/](documents/) | Upload, extraction, OCR limits, chunking, chapters, notes, traceability, retention |
 
 Start here to run the project: [setup/local-development.md](setup/local-development.md).
 

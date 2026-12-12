@@ -18,11 +18,13 @@ files never share a prefix (a unit test checks this).
 | `20261211000000_create_profiles.sql` | `public.profiles`, RLS, `set_updated_at()`, `handle_new_user()` trigger on `auth.users` |
 | `20261211000100_create_user_preferences.sql` | `public.user_preferences`, RLS, trigger that creates a preferences row with each profile |
 | `20261212000000_create_examination_foundation.sql` | `examinations`, `papers`, `syllabus_versions`, `subjects`, `chapters`, `topics`, `examination_configurations`, `examination_attempts`, `examination_attempt_questions`; RLS; two immutability triggers; three structure rows (one examination, three papers) |
+| `20261213000000_create_document_library.sql` | `documents`, `document_pages`, `document_processing_sections`, `document_chapters`, `document_sections`, `study_notes`, `study_note_sources`; RLS; private `documents` storage bucket and its policies; approved-note immutability trigger |
 
 The examination migration adds structure only. It inserts no syllabus version, no subject,
 no chapter, no topic, no configuration value and no question. Paper II and Paper III are
-inserted with the status `reserved`. Questions, documents, OMR results and AI memory belong
-to later stages.
+inserted with the status `reserved`. The document migration adds structure and access rules
+only: no document row, no page, no chapter and no note is inserted. Questions, OMR results and
+AI memory belong to later stages.
 
 ## How to apply
 
@@ -48,11 +50,22 @@ where schemaname = 'public'
 order by tablename, policyname;
 
 select code, status from public.papers order by position;
+
+select id, public, file_size_limit from storage.buckets where id = 'documents';
+
+select tablename, policyname, cmd from pg_policies
+where schemaname = 'storage' and tablename = 'objects'
+order by policyname;
 ```
 
-Expected: `relrowsecurity = true` on all eleven tables, seventeen policies, and three paper
-rows where `paper-2` and `paper-3` have the status `reserved`. No row is expected in
-`syllabus_versions` or `examination_configurations`.
+Expected: `relrowsecurity = true` on all eighteen tables, at least forty policies across
+`public` and `storage`, and three paper rows where `paper-2` and `paper-3` have the status
+`reserved`. The `documents` bucket exists with `public = false` and a 20 MB limit. No row is
+expected in `syllabus_versions`, `examination_configurations`, `documents`, `document_pages`
+or `study_notes`.
+
+Migration 4 also expects the storage schema, which every Supabase project has. If your
+project restricts `storage.objects`, apply the three bucket policies by hand.
 
 ## Rules
 
@@ -87,10 +100,10 @@ directly. The function must be able to insert into `public.profiles`. It is mark
 
 ## Reset a local database
 
-There is no local Supabase stack in Stage 1. To start again on a free project:
+There is no local Supabase stack. To start again on a free project:
 
 1. Create a second project, or delete the rows you made (`delete from auth.users` cascades
-   to both tables).
-2. Apply both files in order.
+   to the profile, preferences, attempts, documents and notes of that user).
+2. Apply every file in name order.
 
 Do not drop the `auth` schema.

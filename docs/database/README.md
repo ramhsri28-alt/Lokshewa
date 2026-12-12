@@ -1,8 +1,9 @@
 # Database
 
-**State** Three migrations and eleven tables exist as SQL. Nothing is applied
-automatically and no remote project is linked from this repository. The examination tables
-are empty of syllabus content and configuration values.
+**State** Four migrations and eighteen tables exist as SQL, plus one private storage
+bucket. Nothing is applied automatically and no remote project is linked from this
+repository. The examination tables are empty of syllabus content and configuration values,
+and the document tables are empty until a user uploads a file.
 
 ## Tables now
 
@@ -19,6 +20,16 @@ are empty of syllabus content and configuration values.
 | `public.examination_configurations` | `id`, `paper_id`, `syllabus_version_id`, `version_label`, `status`, `is_active`, duration, counts, marks, penalty, passing marks, selection rules, randomisation, availability, review timestamps | Reference data, empty |
 | `public.examination_attempts` | `id`, `user_id`, `paper_id`, `configuration_id`, `configuration_snapshot`, `status`, `started_at`, `submitted_at`, `evaluated_at`, `time_limit_seconds`, `score`, `max_score`, `result_reference` | One row per attempt |
 | `public.examination_attempt_questions` | `id`, `attempt_id`, opaque `question_reference`, `position`, `question_type`, `option_count`, `selected_options`, `marked_for_review`, `is_answered`, `awarded_marks` | Rows of one attempt |
+| `public.documents` | `id`, `user_id`, `title`, `description`, `original_filename`, `storage_path`, `mime_type`, `source_format`, `file_size_bytes`, `page_count`, `status`, `progress_percent`, `pages_processed`, `pages_total`, error fields, processing and deletion timestamps, optional `syllabus_topic_id`, `syllabus_mapping_status` | One row per upload |
+| `public.document_pages` | `id`, `document_id`, `page_number`, `text_content`, `char_count`, `extraction_method`, `confidence`, `needs_review`, `status`, error fields, `section_index`; unique on `(document_id, page_number)` | One row per page |
+| `public.document_processing_sections` | `id`, `document_id`, `section_index`, `page_start`, `page_end`, `status`, `attempts`, error fields, timestamps; unique on `(document_id, section_index)` | One row per page range |
+| `public.document_chapters` | `id`, `document_id`, `user_id`, `title`, `position`, `page_start`, `page_end`, `origin`, `status`, optional syllabus mapping | Chapter page ranges |
+| `public.document_sections` | `id`, `chapter_id`, `document_id`, `title`, `position`, `page_start`, `page_end` | Section page ranges |
+| `public.study_notes` | `id`, `user_id`, `document_id`, `chapter_id`, `section_id`, `kind`, `title`, `body`, `language`, `status`, `generation_source`, provider and model, `revision_of_note_id`, optional syllabus mapping, review timestamps | Editable notes |
+| `public.study_note_sources` | `id`, `note_id`, `document_id`, `page_number`, `chapter_id`, `excerpt` | Page references of a note |
+
+Storage: a private bucket `documents` with a 20 MB object limit, reached only through
+`services/storage` and owner-scoped bucket policies.
 
 Defaults: `preferred_language = 'ne'` (Nepali), `timezone = 'Asia/Kathmandu'`.
 Allowed languages: `ne`, `en` (a check constraint). Time zone length is bounded; the app
@@ -40,11 +51,16 @@ profile makes a preferences row.
 - `anon` has no permission at all: the grant is revoked on every table.
 - Security-definer trigger functions use `set search_path = ''` and are not callable by
   app roles. The immutability triggers are security invoker.
+- Document tables allow `select`, `insert`, `update` and `delete` only for the owner.
+  Pages, sections and note sources inherit ownership from their document, chapter or note.
+  A storage object is readable only inside the owner's folder.
+- An approved note cannot be changed by an update; the trigger raises an error. A new draft
+  revision is the only way to change approved content.
+- A page with OCR text must be `needs_review` unless its confidence is 0.8 or higher.
 
-Details: [../examination/domain-model.md](../examination/domain-model.md),
+Details: [../documents/README.md](../documents/README.md),
+[../examination/domain-model.md](../examination/domain-model.md),
 [../security/README.md](../security/README.md).
-
-Details: [../security/README.md](../security/README.md).
 
 ## Policy
 
@@ -62,7 +78,6 @@ Procedure: [../setup/migrations.md](../setup/migrations.md).
 
 | Stage | Tables |
 |---|---|
-| 2 | `documents`, `document_chunks`, `notes` |
 | 3 | `questions`, `question_options`, `question_topics`, `practice_sessions`, `practice_attempts` |
 | 4 | `omr_sheets`, `omr_marks`, `exam_results` |
 | 5 | `ai_conversations`, `ai_messages`, `ai_memory_entries` |
@@ -82,6 +97,7 @@ Notes on the shape:
 
 - Store a source reference for every official fact: source name, URL, date checked.
 - Store the minimum personal data. No national ID, no documents beyond study material.
-- Uploaded PDFs have a retention rule, decided in Stage 3 (open question Q12).
+- Uploaded originals are kept until the user deletes them. Extracted text, chapters and
+  notes stay after the original is deleted (see [../documents/README.md](../documents/README.md)).
 - Deleting a user's data must delete their files too.
 - Backups: the free plan has none. Read [../setup/backups.md](../setup/backups.md).

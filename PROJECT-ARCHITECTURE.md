@@ -68,13 +68,14 @@ loksewa-desk/
 │
 ├── services/                        Technical access to the outside world
 │   ├── config/ ·                    Environment validation, registration policy
-│   ├── ai/                          Provider adapters and routing
+│   ├── ai/ ·                        Provider interface; no adapter yet
 │   │   └── providers/               One adapter per provider (empty)
 │   ├── database/ ·                  Clients, repositories, error mapping
 │   ├── authentication/ ·            Auth operations, session, safe redirects
-│   ├── storage/                     File upload and retrieval
-│   ├── ocr/                         OCR provider adapter
-│   └── background-jobs/             Scheduled tasks and queue workers
+│   ├── documents/ ·                 PDF and text extraction adapters
+│   ├── storage/ ·                   Private bucket, signed links, deletion
+│   ├── ocr/ ·                       OCR interface; disabled default + HTTP adapter
+│   └── background-jobs/ ·           In-process task queue; scheduled jobs later
 │
 ├── shared/                          Code with no dependencies of its own
 │   ├── types/ ·                     Domain types shared by all layers
@@ -83,7 +84,7 @@ loksewa-desk/
 │   └── constants/ ·                 Fixed names, limits, enums
 │
 ├── supabase/
-│   ├── migrations/ ·                Forward-only SQL migrations (3 files)
+│   ├── migrations/ ·                Forward-only SQL migrations (4 files)
 │   └── seed/                        Non-official test fixtures only (empty)
 │
 ├── tests/
@@ -223,12 +224,17 @@ Details: [docs/architecture/ai-providers.md](docs/architecture/ai-providers.md).
 
 ## 7. Database and migrations
 
-- Eleven tables exist: `profiles`, `user_preferences`, and the examination tables
-  (`examinations`, `papers`, `syllabus_versions`, `subjects`, `chapters`, `topics`,
-  `examination_configurations`, `examination_attempts`,
-  `examination_attempt_questions`).
+- Eighteen tables exist in four migrations: `profiles`, `user_preferences`, the nine
+  examination tables, and the seven document tables (`documents`, `document_pages`,
+  `document_processing_sections`, `document_chapters`, `document_sections`, `study_notes`,
+  `study_note_sources`).
 - The examination tables hold structure only. No syllabus row and no configuration value
   exists yet.
+- The document tables are private per user. A private `documents` storage bucket is created
+  by the same migration, with owner-scoped policies. Extracted text survives deletion of the
+  original file.
+- `modules/notes-intelligence` depends on interfaces (`DocumentTextExtractor`, `OcrEngine`,
+  `PipelineStore`), so a new file format, OCR engine or job queue is an adapter.
 - Migrations are forward-only SQL files in `supabase/migrations`, named with a sortable
   timestamp prefix.
 - No migration is edited after it is applied. A fix is a new migration.

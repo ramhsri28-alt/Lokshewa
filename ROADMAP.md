@@ -3,9 +3,10 @@
 Ten stages, in order. A stage opens only when the previous stage meets its completion
 criteria. **A folder existing is not completion.**
 
-Status now: **Stage 1 implemented, not yet accepted.** The code, migrations, tests and CI
-exist. Sign-in has not been tested against a real Supabase project, because no project or
-credential is configured in this repository.
+Status now: **Stage 1 and product step 2 (PDF intelligence and notes) are implemented, not
+yet accepted.** The code, migrations, tests and CI exist. Sign-in, uploads, storage and OCR
+have not been tested against a real Supabase project, because no project or credential is
+configured in this repository.
 
 Legend: `[ ]` not started · `[~]` in progress · `[x]` complete
 
@@ -49,6 +50,7 @@ official syllabus, and it does not create questions. Those remain later work.
 - [ ] The three checks above run against a real Supabase project
 
 **Purpose** A reusable foundation that PDF, question-bank and OMR work can build on.
+**Product step** 1 of 8. Product step 2, PDF intelligence and notes, is Stage 3 below.
 **Depends on** The technical Stage 1 code.
 **Planned modules** `modules/examination`, `services/database`, `shared/types`,
 `shared/schemas`, `shared/constants`, `supabase/migrations`.
@@ -144,20 +146,44 @@ renders from the database; no invented topic exists.
 
 ## Stage 3 — PDF intelligence and notes
 
-**Purpose** Upload a study PDF and get structured, topic-linked notes.
-**Depends on** Stage 2.
-**Planned modules** `modules/notes-intelligence`, `modules/papers/paper-1/pdf-intelligence`,
-`modules/papers/paper-1/notes`, `services/storage`, `services/ocr`.
-**Deliverables**
-- Upload with size and type limits.
-- Text extraction pipeline; OCR only if Q6 says yes.
-- Topic mapping of extracted text to Paper I syllabus.
-- Notes editor and viewer.
-**Testing** Unit tests on chunking and mapping; integration test on the upload and
-extract path with a small fixture PDF; no live OCR in tests.
-**Completion criteria** A real PDF produces notes linked to real topics; failures are
-reported, not hidden; storage limits documented.
-**Documentation** `docs/deployment/free-tier.md` storage limits; retention policy (Q12).
+- [x] Private upload with byte-level type, size and quota checks
+- [x] Private storage bucket, owner-scoped paths, signed links, storage usage
+- [x] Digital PDF text extraction per page with page numbers preserved
+- [x] Image-only and scanned page detection; page marked as needing OCR, never guessed
+- [x] Provider-independent OCR interface; disabled default and an HTTP adapter
+- [x] Page-count detection and chunked processing in sections of ten pages
+- [x] Processing progress, failed-section tracking, retry of failed pages only
+- [x] Idempotent page and section writes; no duplicate page on a re-run
+- [x] Chapter and section organization, with detected chapters kept as suggestions
+- [x] Page-text correction without changing the page number
+- [x] Note creation, editing, review, approval, rejection and revisions
+- [x] Seven-part study package outline with honest missing parts
+- [x] Source traceability: note to page reference and excerpt
+- [x] Optional syllabus mapping that never needs a reprocess
+- [x] Original-file deletion that keeps extracted text and notes
+- [x] AI generation interface that reports `provider_not_configured`
+- [x] Migration 4 with seven tables, RLS, storage policies and note immutability
+- [x] Unit and service tests for validation, extraction, chunking, retry, notes and deletion
+- [x] Documentation of formats, OCR limits, storage, retention and traceability
+- [ ] Migration 4 applied to a real Supabase project and checked there
+- [ ] One real upload and processing run on that project
+- [ ] A working OCR engine in production (needs a self-hosted service; not free-tier hosted)
+- [ ] DOCX support (the extractor interface is ready; no adapter yet)
+- [ ] AI generation adapters (Stage 6)
+
+**Purpose** Upload a study file and get organized, page-traceable study material.
+**Depends on** The technical Stage 1 code and its migrations. The official syllabus is **not**
+a prerequisite: mapping is optional and can be added later without reprocessing.
+**Planned modules** `modules/notes-intelligence`, `services/documents`, `services/storage`,
+`services/ocr`, `services/background-jobs`, `services/ai`.
+**Testing** Unit tests on formats, chunking, extraction, the OCR adapters, note rules and the
+migration; service tests on upload, processing, retry, chapters, notes, traceability,
+mapping and deletion with an in-memory database and storage. The fixture PDF is generated in
+memory.
+**Completion criteria** A real uploaded PDF produces page text, chapters and notes that keep
+their page references; failures are reported, not hidden; the storage and OCR limits are
+documented.
+**Documentation** `docs/documents/README.md`, plus the module and service READMEs.
 
 ---
 

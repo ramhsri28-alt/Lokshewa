@@ -44,6 +44,20 @@ export function statusForError(code: ApiErrorCode): number {
       return 403;
     case 'rate_limited':
       return 429;
+    case 'unsupported_format':
+      return 415;
+    case 'file_too_large':
+      return 413;
+    case 'quota_exceeded':
+      return 413;
+    case 'processing_failed':
+      return 422;
+    case 'storage_unavailable':
+      return 503;
+    case 'examination_not_ready':
+      return 409;
+    case 'conflict':
+      return 409;
     case 'config_error':
       return 503;
     default:

@@ -1,6 +1,8 @@
 # services/ai
 
-**State** Empty. Planned for Stage 6.
+**State** The study-generation interface exists (`generation-provider.ts`); no adapter does
+real work. Provider adapters belong to Stage 6. With no configuration, generation returns
+`provider_not_configured` and produces nothing.
 
 ## Responsibility
 
