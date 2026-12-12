@@ -10,6 +10,7 @@
 | [deployment/](deployment/) | Hosting plan, free-tier limits, backup reality |
 | [examination/](examination/) | Paper separation, Paper II and Paper III placeholders, source policy |
 | [documents/](documents/) | Upload, extraction, OCR limits, chunking, chapters, notes, traceability, retention |
+| [questions/](questions/) | Question bank, versions, sources, AI validation, practice modes, scoring, key protection |
 
 Start here to run the project: [setup/local-development.md](setup/local-development.md).
 

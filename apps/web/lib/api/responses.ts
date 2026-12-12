@@ -60,6 +60,8 @@ export function statusForError(code: ApiErrorCode): number {
       return 409;
     case 'config_error':
       return 503;
+    case 'provider_not_configured':
+      return 503;
     default:
       return 500;
   }

@@ -3,10 +3,11 @@
 Ten stages, in order. A stage opens only when the previous stage meets its completion
 criteria. **A folder existing is not completion.**
 
-Status now: **Stage 1 and product step 2 (PDF intelligence and notes) are implemented, not
-yet accepted.** The code, migrations, tests and CI exist. Sign-in, uploads, storage and OCR
-have not been tested against a real Supabase project, because no project or credential is
-configured in this repository.
+Status now: **Stage 1, product step 2 (PDF intelligence and notes) and product step 3
+(question bank and MCQ practice) are implemented, not yet accepted.** The code, migrations,
+tests and CI exist. Sign-in, uploads, storage, OCR, the question tables and the practice
+functions have not been tested against a real Supabase project, because no project or
+credential is configured in this repository.
 
 Legend: `[ ]` not started · `[~]` in progress · `[x]` complete
 
@@ -189,20 +190,40 @@ documented.
 
 ## Stage 4 — Question bank and MCQ engine
 
-**Purpose** Practice MCQs with scoring, review and weak-topic tracking.
-**Depends on** Stages 2 and 3.
-**Planned modules** `modules/question-bank`, `modules/mcq-engine`,
-`modules/papers/paper-1/{question-bank,mcq-practice}`.
-**Deliverables**
-- Question model with topic, difficulty, source and validity state.
-- Manual entry and import; generated questions stay `draft` until validated.
-- Practice session engine: selection, timing, scoring, review.
-- Paper configuration holds count, marks and negative marking (Q3 verified).
-**Testing** Unit tests on scoring and selection; integration test on session start and
-submit; property test that scoring cannot pass an unverified question.
-**Completion criteria** Verified questions only reach practice; attempt results are
-stored per topic; no exam rule is hardcoded outside paper configuration.
-**Documentation** `docs/api` contracts for sessions; `docs/examination/` paper config rules.
+- [x] One question model for all papers; Paper II and Paper III stay reserved and empty
+- [x] Status lifecycle with a review history for every step
+- [x] Immutable versions; the answer key lives apart with no client grant
+- [x] Optional syllabus mapping in four states; unmapped questions are usable
+- [x] Source traceability to document, chapter, page range and excerpt
+- [x] Exact duplicate blocked by a partial unique index; close wording warned
+- [x] Single-answer MCQ editor with options, correct answer, explanation and tags
+- [x] Provider-independent generation that reports `provider_not_configured`
+- [x] Hybrid validation with blocked, review and auto-approve decisions
+- [x] Topic practice with immediate feedback and no syllabus requirement
+- [x] Subject test with an optional personal timer
+- [x] Full simulation that refuses to start without an approved, active configuration
+- [x] Palette, marked answers, saved answers, confirmation and single submission
+- [x] Result view with score, correct answers, explanations and source references
+- [x] Scoring reuses `modules/examination/scoring.ts` and the frozen rules
+- [x] Attempts keep the exact version; submitted attempts are immutable
+- [x] Migration 5: eight tables, key table with no grant, four functions, attempt extension
+- [x] Functional screens: bank, editor, review queue, practice setup, test, result
+- [x] Unit tests for rules, generation review, practice, schemas and the migration
+- [ ] Migration 5 applied to a real Supabase project and checked there
+- [ ] AI provider adapters (Stage 6); generation is closed until then
+- [ ] A real Paper I syllabus, so mapping can be confirmed
+- [ ] Final visual design (later stage)
+
+**Purpose** Practice MCQs with scoring, review and honest source tracking.
+**Depends on** Stages 2 and 3. The official syllabus is not required: mapping is optional.
+**Modules** `modules/question-bank`, `services/database/questions-repository`,
+`services/database/practice-repository`.
+**Testing** Unit tests on lifecycle, duplicates, validation, selection, practice rules,
+scoring reuse, schemas and the migration file. No live database call was made.
+**Completion criteria** Approved questions only reach practice; results keep the version they
+used; no exam rule is hardcoded outside a configuration; the key never reaches the browser
+before submission.
+**Documentation** [docs/questions/README.md](docs/questions/README.md).
 
 ---
 

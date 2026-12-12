@@ -209,6 +209,88 @@ export async function getActiveConfiguration(
   return { data: data ? toConfiguration(data) : null, error: null };
 }
 
+export interface SyllabusTreeTopic {
+  id: string;
+  title: string;
+}
+
+export interface SyllabusTreeChapter {
+  id: string;
+  title: string;
+  topics: SyllabusTreeTopic[];
+}
+
+export interface SyllabusTreeSubject {
+  id: string;
+  title: string;
+  paperId: string;
+  chapters: SyllabusTreeChapter[];
+}
+
+/**
+ * The real syllabus structure, for optional question mapping.
+ * Empty when no syllabus row exists. Nothing is invented to fill it.
+ */
+export async function listSyllabusTree(
+  client: SupabaseClient,
+): Promise<ApiResult<SyllabusTreeSubject[]>> {
+  const [subjects, chapters, topics] = await Promise.all([
+    client.from('subjects').select('id, title, paper_id, position'),
+    client.from('chapters').select('id, title, subject_id, position'),
+    client.from('topics').select('id, title, chapter_id, position'),
+  ]);
+  const error = subjects.error ?? chapters.error ?? topics.error;
+  if (error) return { data: null, error: mapDatabaseError(error) };
+
+  const subjectRows = (subjects.data ?? []) as {
+    id: string;
+    title: string;
+    paper_id: string;
+    position: number;
+  }[];
+  const chapterRows = (chapters.data ?? []) as {
+    id: string;
+    title: string;
+    subject_id: string;
+    position: number;
+  }[];
+  const topicRows = (topics.data ?? []) as {
+    id: string;
+    title: string;
+    chapter_id: string;
+    position: number;
+  }[];
+
+  const sorted = <T extends { position: number }>(rows: T[]): T[] =>
+    [...rows].sort((left, right) => left.position - right.position);
+
+  const topicsOfChapter = new Map<string, SyllabusTreeTopic[]>();
+  for (const topic of sorted(topicRows)) {
+    topicsOfChapter.set(topic.chapter_id, [
+      ...(topicsOfChapter.get(topic.chapter_id) ?? []),
+      { id: topic.id, title: topic.title },
+    ]);
+  }
+
+  const chaptersOfSubject = new Map<string, SyllabusTreeChapter[]>();
+  for (const chapter of sorted(chapterRows)) {
+    chaptersOfSubject.set(chapter.subject_id, [
+      ...(chaptersOfSubject.get(chapter.subject_id) ?? []),
+      { id: chapter.id, title: chapter.title, topics: topicsOfChapter.get(chapter.id) ?? [] },
+    ]);
+  }
+
+  return {
+    data: sorted(subjectRows).map((subject) => ({
+      id: subject.id,
+      title: subject.title,
+      paperId: subject.paper_id,
+      chapters: chaptersOfSubject.get(subject.id) ?? [],
+    })),
+    error: null,
+  };
+}
+
 export interface SyllabusNodeCounts {
   subjects: number;
   chapters: number;

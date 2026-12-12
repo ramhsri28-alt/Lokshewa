@@ -1,7 +1,7 @@
 # API
 
-**State** Authentication, profile, preferences, examination, document and note endpoints.
-Everything else is still a plan.
+**State** Authentication, profile, preferences, examination, document, note, question-bank and
+practice endpoints. Everything else is still a plan.
 
 ## Conventions
 
@@ -169,13 +169,44 @@ Errors: `400 invalid_input`, `401 unauthenticated`, `404 not_found`, `409 confli
 An approved note cannot be edited: the API answers `409 conflict`. Approval needs a body and
 at least one source page for a note about a document.
 
+## Question bank (implemented)
+
+Auth: required on every call. The answer key is never part of a list or a practice response.
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/v1/questions?paperId=&status=&subjectId=&chapterId=&topicId=&documentId=&tag=&search=&unmappedOnly=&limit=` | The user's questions with tags and stats |
+| `POST /api/v1/questions` | Create a draft with options, one correct position, sources, tags and optional mapping |
+| `GET /api/v1/questions/:id` | Detail with options and correctness (owner's editor only), sources, versions, reviews |
+| `PATCH /api/v1/questions/:id` | Edit. A content change creates a version and returns an approved question to review |
+| `POST /api/v1/questions/:id/status` | `{ status, reason }`: approve, reject, archive, return or restore |
+| `POST /api/v1/questions/duplicates` | `{ stem, excludeId? }` returns `{ exactId, similarity }` |
+| `POST /api/v1/questions/generate` | Candidates from extracted pages; `503 provider_not_configured` without a provider |
+
+Errors: `400 invalid_input`, `401 unauthenticated`, `404 not_found`, `409 conflict` (exact
+duplicate, archived edit, illegal status change), `503 provider_not_configured`.
+
+## Practice (implemented)
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/v1/practice` | Past attempts, per-paper readiness and available approved counts |
+| `POST /api/v1/practice` | Start `topic_practice`, `subject_test` or `exam_simulation` |
+| `GET /api/v1/practice/:attemptId` | Attempt with saved answers. No correct option and no explanation |
+| `PATCH /api/v1/practice/:attemptId/answers` | Save one or more selections and review marks |
+| `POST /api/v1/practice/:attemptId/check` | Topic practice only: correctness and explanation of one answered question |
+| `POST /api/v1/practice/:attemptId/submit` | Submit once, grade with the frozen rules, store the result |
+| `GET /api/v1/practice/:attemptId/result` | Stored result with correct options and sources; refused before submission |
+
+Errors: `400 invalid_input`, `401 unauthenticated`, `404 not_found`, `409 conflict` (closed
+attempt, overdue answer save, result before submission, check outside topic practice),
+`409 examination_not_ready` (no usable configuration for a simulation).
+
 ## Planned endpoint groups (not implemented)
 
 | Group | Stage | Purpose |
 |---|---|---|
 | `/api/v1/syllabus` | 2 | Read Paper I syllabus for a paper id |
-| `/api/v1/questions` | 4 | List, create, validate |
-| `/api/v1/practice-sessions` | 4 | Start, answer, submit, review |
 | `/api/v1/exam-sessions` | 5 | Start, submit, OMR upload, result |
 | `/api/v1/assistant` | 6 | Ask, stream, reset memory |
 | `/api/v1/affairs` | 7 | List, tag, mark read |

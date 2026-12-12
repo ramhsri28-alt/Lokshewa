@@ -17,6 +17,12 @@ scanned-page detection with an honest OCR limit, chunked processing with retry, 
 editable notes with page references, and optional syllabus mapping. No official syllabus is
 collected and no AI provider is used.
 
+The question bank and MCQ practice are implemented: write single-answer questions with optional
+sources, versions and review; practise by topic with immediate feedback, take a subject test with
+an optional timer, or run a full simulation only when an approved configuration exists. Generated
+questions are closed until an AI provider is configured, and the answer key never reaches the
+browser before submission.
+
 ## Status
 
 | Area | Status |
@@ -24,8 +30,8 @@ collected and no AI provider is used.
 | Repository structure | Defined |
 | Documentation | Current |
 | Development workflow | Defined |
-| Application code | Auth, profile, preferences, examination foundation, documents, chapters, notes |
-| Database schema | Eighteen tables in four migrations (written, not applied) |
+| Application code | Auth, profile, preferences, examination foundation, documents, chapters, notes, question bank, practice |
+| Database schema | Twenty-six tables in five migrations (written, not applied) |
 | Supabase project | Not created. No credentials in this repository |
 | Storage bucket | Defined in migration 4. Not created, because no project exists |
 | OCR | Interface with a disabled default. No working production engine |
@@ -46,13 +52,17 @@ Stage detail: [ROADMAP.md](ROADMAP.md).
 - `/api/v1/examination` and the attempt endpoints under `/api/v1/examination/attempts`.
 - `/api/v1/documents` (upload, list, process, pages, chapters, sections, file, delete) and
   `/api/v1/notes` (create, edit, review, revision, mapping).
+- `/api/v1/questions` (bank, editor, status, duplicates, generation) and `/api/v1/practice`
+  (start, save, check, submit, result).
+- `/questions`, `/questions/new`, `/questions/:id`, `/questions/review`, `/practice`,
+  `/practice/:attemptId` and `/practice/:attemptId/result`.
 - Profile and preference rows created by database triggers, protected by row-level
   security.
 
 ## What does not exist yet
 
-No syllabus content, no questions, no MCQ practice, no exam simulation, no OMR, no AI
-assistant, no current affairs, no progress data and no notifications. No OCR engine runs in
+No syllabus content, no OMR, no AI assistant, no current affairs, no progress analytics and no
+notifications. AI question generation needs a provider and none is configured. No OCR engine runs in
 production, so scanned pages stay flagged. No AI generation is configured. Paper II and
 Paper III stay empty. The interface says so instead of showing fake numbers, fake notes or
 fake scores.

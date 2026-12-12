@@ -19,12 +19,14 @@ files never share a prefix (a unit test checks this).
 | `20261211000100_create_user_preferences.sql` | `public.user_preferences`, RLS, trigger that creates a preferences row with each profile |
 | `20261212000000_create_examination_foundation.sql` | `examinations`, `papers`, `syllabus_versions`, `subjects`, `chapters`, `topics`, `examination_configurations`, `examination_attempts`, `examination_attempt_questions`; RLS; two immutability triggers; three structure rows (one examination, three papers) |
 | `20261213000000_create_document_library.sql` | `documents`, `document_pages`, `document_processing_sections`, `document_chapters`, `document_sections`, `study_notes`, `study_note_sources`; RLS; private `documents` storage bucket and its policies; approved-note immutability trigger |
+| `20261214000000_create_question_bank.sql` | `questions`, `question_options`, `question_versions`, `question_version_keys`, `question_sources`, `question_tags`, `question_reviews`, `practice_attempt_results`; RLS and policies; four security-definer functions; the attempt extension (`mode`, counts, penalty, duration, nullable `configuration_id`) |
 
 The examination migration adds structure only. It inserts no syllabus version, no subject,
 no chapter, no topic, no configuration value and no question. Paper II and Paper III are
 inserted with the status `reserved`. The document migration adds structure and access rules
-only: no document row, no page, no chapter and no note is inserted. Questions, OMR results and
-AI memory belong to later stages.
+only: no document row, no page, no chapter and no note is inserted. The question-bank
+migration adds tables, functions and access rules only: no question, option, version, key,
+source, tag or review row is inserted. OMR results and AI memory belong to later stages.
 
 ## How to apply
 
@@ -42,7 +44,9 @@ select relname, relrowsecurity from pg_class
 where relname in (
   'profiles', 'user_preferences', 'examinations', 'papers', 'syllabus_versions',
   'subjects', 'chapters', 'topics', 'examination_configurations',
-  'examination_attempts', 'examination_attempt_questions'
+  'examination_attempts', 'examination_attempt_questions',
+  'questions', 'question_options', 'question_versions', 'question_version_keys',
+  'question_sources', 'question_tags', 'question_reviews', 'practice_attempt_results'
 );
 
 select tablename, policyname, cmd from pg_policies
@@ -58,11 +62,20 @@ where schemaname = 'storage' and tablename = 'objects'
 order by policyname;
 ```
 
-Expected: `relrowsecurity = true` on all eighteen tables, at least forty policies across
+Expected: `relrowsecurity = true` on all twenty-six tables, at least fifty policies across
 `public` and `storage`, and three paper rows where `paper-2` and `paper-3` have the status
 `reserved`. The `documents` bucket exists with `public = false` and a 20 MB limit. No row is
-expected in `syllabus_versions`, `examination_configurations`, `documents`, `document_pages`
-or `study_notes`.
+expected in `syllabus_versions`, `examination_configurations`, `documents`, `document_pages`,
+`study_notes`, `questions` or `question_version_keys`.
+
+`question_version_keys` must show `relrowsecurity = true` and no grant to `authenticated`:
+
+```sql
+select grantee, privilege_type from information_schema.role_table_grants
+where table_schema = 'public' and table_name = 'question_version_keys';
+```
+
+Expected: only the owner role. `anon` and `authenticated` have no row.
 
 Migration 4 also expects the storage schema, which every Supabase project has. If your
 project restricts `storage.objects`, apply the three bucket policies by hand.

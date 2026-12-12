@@ -1,31 +1,46 @@
 # question-bank (shared)
 
-**State** Empty. Planned for Stage 4.
+**State** Implemented as product step 3. Used by Paper I. Paper II and Paper III reuse it without
+any change, but neither has content.
 
 ## Responsibility
 
-The one question model for all papers: create, import, tag, validate and version.
+One question model for every paper: create, tag, map, validate, version and select. Practice rules
+and the attempt orchestration also live here because they are shared by all three practice modes.
 
-## Planned inputs
+## Inputs
 
-- Manual entry and file import.
-- Topic ids from a paper's syllabus module.
-- Generated candidates from `notes-intelligence` or `ai-assistant`, always `draft`.
+- Manual entry through the question editor.
+- Generated candidates from a provider, always reviewed before they are usable.
+- Optional topic ids from a paper's syllabus module.
+- Source pages from `services/database/documents-repository`.
 
-## Planned outputs
+## Outputs
 
-- Questions with state: `draft` → `verified` → `retired`.
-- A selection query: by paper, topic, difficulty, count.
-- A validation result with a reason.
+- Questions in state `draft`, `needs_review`, `approved`, `rejected` or `archived`.
+- Exact, versioned wording with the key held outside client reach.
+- A selection for a practice attempt and a frozen rule set.
+- A stored result per submitted attempt.
 
 ## Must not do
 
 - Import a paper module.
-- Score an attempt. That belongs to `mcq-engine`.
-- Let a question reach practice while its state is `draft`.
-- Hold official counts or marking rules.
+- Invent a syllabus row, a topic, a duration or a marking rule.
+- Let an unapproved question reach practice.
+- Show a correct option before submission.
+- Keep a second scoring engine. It uses `modules/examination/scoring.ts`.
 
-## Owner of
+## Files
 
-Question state machine and the source reference rule
-([docs/examination/source-policy.md](../../docs/examination/source-policy.md)).
+| File | Holds |
+|---|---|
+| `questions.ts` | Draft validation, status transitions, edit rule, selection gate |
+| `duplicates.ts` | Normalised key, exact and close duplicate detection |
+| `validation.ts` | Hybrid validation signals and the three decisions |
+| `selection.ts` | Scope matching, seeded shuffle, availability counts |
+| `practice.ts` | Mode rules, readiness, frozen snapshot reading, practice summary |
+| `generation.ts` | Provider interface, unconfigured default, candidate review |
+| `question-service.ts` | Create, edit, status change, detail, list, generation |
+| `practice-service.ts` | Start, load, save answers, check, submit, result, overview |
+
+Documentation: [docs/questions/README.md](../../docs/questions/README.md).
