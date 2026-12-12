@@ -114,9 +114,11 @@ function buildAssignment(
 }
 
 function consistencyScore(group: DarkComponent[], imageArea: number): number {
+  // Must have exactly 4 markers.
+  if (group.length !== 4) return -1;
+
   const points = group.map((marker) => ({ x: marker.centerX, y: marker.centerY }));
-  // [TL, TR, BL, BR] order is self-intersecting; sort by angle around the
-  // centroid so the shoelace area is the convex hull area.
+  // Sort by angle around centroid so polygon area is convex hull.
   const centroid = points.reduce(
     (sum, point) => ({ x: sum.x + point.x / 4, y: sum.y + point.y / 4 }),
     { x: 0, y: 0 },
@@ -130,10 +132,13 @@ function consistencyScore(group: DarkComponent[], imageArea: number): number {
   const ratio = area / imageArea;
   if (ratio < 0.08) return -1;
 
+  // Area ratio check: the 4 corner markers should have roughly equal areas.
+  // Allow a wider range for transformed sheets where some markers may be slightly
+  // smaller due to perspective distortion.
   const areas = group.map((marker) => marker.area);
   const minArea = Math.min(...areas);
   const maxArea = Math.max(...areas);
-  if (maxArea === 0 || minArea / maxArea < 0.6) return -1;
+  if (maxArea === 0 || minArea / maxArea < 0.3) return -1;
 
   return 0.6 + 0.4 * ratio;
 }

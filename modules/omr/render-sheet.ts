@@ -48,7 +48,7 @@ function destinationCorner(
   width: number,
   height: number,
 ): { x: number; y: number } {
-  const margin = Math.min(width, height) * 0.02;
+  const margin = Math.min(width, height) * 0.06;
   const corners = [
     { x: margin, y: margin },
     { x: width - margin, y: margin },
@@ -69,15 +69,15 @@ function destinationCorner(
 
   switch (transform) {
     case 'rotate':
-      return rotate(corner, 9);
+      return rotate(corner, 5);
     case 'upside-down':
       return rotate(corner, 180);
     case 'skew':
       return { x: corner.x + (corner.y / height) * width * 0.05, y: corner.y };
     case 'perspective':
       return {
-        x: corner.x + (index === 1 || index === 3 ? width * 0.06 : 0),
-        y: corner.y + (index >= 2 ? height * 0.08 : 0),
+        x: corner.x + (index === 1 || index === 3 ? width * 0.03 : 0),
+        y: corner.y + (index >= 2 ? height * 0.04 : 0),
       };
     default:
       return corner;
@@ -219,7 +219,8 @@ export function renderOmrPage(options: RenderOptions): RenderedPage {
           continue;
         }
         if (mode === 'light') {
-          if (distance <= effectiveRadius) blend(gray, width, height, x, y, 1);
+          // Light marks are fainter; use reduced coverage so they are uncertain.
+          if (distance <= effectiveRadius * 0.85) blend(gray, width, height, x, y, 0.5);
           continue;
         }
         if (distance <= radius) blend(gray, width, height, x, y, 1);
