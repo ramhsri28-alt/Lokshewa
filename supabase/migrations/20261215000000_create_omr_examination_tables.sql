@@ -98,49 +98,120 @@ alter table public.examination_omr_corrections enable row level security;
 
 -- Client roles need table grants before policies apply. Anon gets nothing;
 -- authenticated rows are still limited by the ownership policies below.
+-- The grants and revokes that enforce this are in section 5 below.
 revoke all on table public.examination_omr_scans from anon;
 revoke all on table public.examination_omr_sheets from anon;
 revoke all on table public.examination_omr_detections from anon;
 revoke all on table public.examination_omr_corrections from anon;
 
-grant select, insert, update on table public.examination_omr_scans to authenticated;
-grant select, insert, update on table public.examination_omr_sheets to authenticated;
-grant select, insert, update on table public.examination_omr_detections to authenticated;
-grant select, insert, update on table public.examination_omr_corrections to authenticated;
+-- Minimum grants, matching the queries in services/database/omr-repository.ts
+-- and modules/omr/printed-service.ts (verified 2026-12-12 audit):
+--   sheets:      insert + select only. The app never updates a sheet.
+--   scans:       insert + select only. The app never updates a scan; a failed
+--                read is stored as a new row with status 'failed'.
+--   detections:  insert + select only. A machine reading is never changed.
+--   corrections: insert + select only. Corrections are append-only; a new
+--                correction row supersedes an older one. No update, no delete.
+-- No delete grant is given on any OMR table, so no policy can allow a delete.
+revoke all on table public.examination_omr_sheets from public;
+revoke all on table public.examination_omr_scans from public;
+revoke all on table public.examination_omr_detections from public;
+revoke all on table public.examination_omr_corrections from public;
+
+grant select, insert on table public.examination_omr_sheets to authenticated;
+grant select, insert on table public.examination_omr_scans to authenticated;
+grant select, insert on table public.examination_omr_detections to authenticated;
+grant select, insert on table public.examination_omr_corrections to authenticated;
 
 -- 6. RLS policies: users can only access their own data
+-- One policy per action, like the question-bank migration. A policy only
+-- opens the action it names, so an insert policy can never widen to update.
+-- The auth.uid() call is wrapped in (select ...) so PostgreSQL evaluates it
+-- once per query instead of once per row. The logic is unchanged.
 
--- examination_omr_scans policies
-create policy "users own their scans" on public.examination_omr_scans
-  for all to authenticated
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+-- examination_omr_scans: read and add own rows. No update, no delete.
+create policy "examination_omr_scans_select_own"
+  on public.examination_omr_scans for select to authenticated
+  using (
+    (select auth.uid()) = user_id
+    or exists (
+      select 1 from public.examination_omr_sheets s
+      where s.id = sheet_id and s.user_id = (select auth.uid())
+    )
+  );
 
-create policy "users can view their sheets scans" on public.examination_omr_scans
-  for select to authenticated
-  using (exists (select 1 from public.examination_omr_sheets s where s.id = sheet_id and s.user_id = auth.uid()));
+create policy "examination_omr_scans_insert_own"
+  on public.examination_omr_scans for insert to authenticated
+  with check (
+    (select auth.uid()) = user_id
+    and exists (
+      select 1 from public.examination_omr_sheets s
+      where s.id = sheet_id and s.user_id = (select auth.uid())
+    )
+  );
 
--- examination_omr_sheets policies
-create policy "users own their sheets" on public.examination_omr_sheets
-  for all to authenticated
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+-- examination_omr_sheets: read and add own rows. No update, no delete.
+create policy "examination_omr_sheets_select_own"
+  on public.examination_omr_sheets for select to authenticated
+  using (
+    (select auth.uid()) = user_id
+    or exists (
+      select 1 from public.examination_attempts a
+      where a.id = attempt_id and a.user_id = (select auth.uid())
+    )
+  );
 
-create policy "users can view their attempt sheets" on public.examination_omr_sheets
-  for select to authenticated
-  using (exists (select 1 from public.examination_attempts a where a.id = attempt_id and a.user_id = auth.uid()));
+create policy "examination_omr_sheets_insert_own"
+  on public.examination_omr_sheets for insert to authenticated
+  with check (
+    (select auth.uid()) = user_id
+    and exists (
+      select 1 from public.examination_attempts a
+      where a.id = attempt_id and a.user_id = (select auth.uid())
+    )
+  );
 
--- examination_omr_detections policies
-create policy "users own their detections" on public.examination_omr_detections
-  for all to authenticated
-  using (exists (select 1 from public.examination_omr_scans s where s.id = scan_id and s.user_id = auth.uid()))
-  with check (exists (select 1 from public.examination_omr_scans s where s.id = scan_id and s.user_id = auth.uid()));
+-- examination_omr_detections: the machine reading is never changed.
+-- Read and add only, owned through the parent scan.
+create policy "examination_omr_detections_select_own"
+  on public.examination_omr_detections for select to authenticated
+  using (
+    exists (
+      select 1 from public.examination_omr_scans s
+      where s.id = scan_id and s.user_id = (select auth.uid())
+    )
+  );
 
--- examination_omr_corrections policies
-create policy "users own their corrections" on public.examination_omr_corrections
-  for all to authenticated
-  using (exists (select 1 from public.examination_omr_scans s where s.id = scan_id and s.user_id = auth.uid()))
-  with check (exists (select 1 from public.examination_omr_scans s where s.id = scan_id and s.user_id = auth.uid()));
+create policy "examination_omr_detections_insert_own"
+  on public.examination_omr_detections for insert to authenticated
+  with check (
+    exists (
+      select 1 from public.examination_omr_scans s
+      where s.id = scan_id and s.user_id = (select auth.uid())
+    )
+  );
+
+-- examination_omr_corrections: APPEND-ONLY. Read and add only.
+-- There is deliberately no update policy and no delete policy, and the grant
+-- above has no update or delete either. A correction cannot be edited, moved
+-- to another scan, or removed; the app adds a new row to supersede it.
+create policy "examination_omr_corrections_select_own"
+  on public.examination_omr_corrections for select to authenticated
+  using (
+    exists (
+      select 1 from public.examination_omr_scans s
+      where s.id = scan_id and s.user_id = (select auth.uid())
+    )
+  );
+
+create policy "examination_omr_corrections_insert_own"
+  on public.examination_omr_corrections for insert to authenticated
+  with check (
+    exists (
+      select 1 from public.examination_omr_scans s
+      where s.id = scan_id and s.user_id = (select auth.uid())
+    )
+  );
 
 -- 7. Indexes for performance
 create index if not exists examination_omr_scans_user_id_idx on public.examination_omr_scans (user_id);
@@ -157,13 +228,6 @@ create index if not exists examination_omr_detections_question_idx on public.exa
 create index if not exists examination_omr_corrections_scan_id_idx on public.examination_omr_corrections (scan_id);
 create index if not exists examination_omr_corrections_question_idx on public.examination_omr_corrections (question_reference);
 
--- 8. Update updated_at triggers
--- Reuse public.set_updated_at() from the profiles migration. Defining a second
--- function here would shadow the shared one and break the search_path rule.
-create trigger examination_omr_scans_set_updated_at
-  before update on public.examination_omr_scans
-  for each row execute function public.set_updated_at();
-
-create trigger examination_omr_sheets_set_updated_at
-  before update on public.examination_omr_sheets
-  for each row execute function public.set_updated_at();
+-- 8. No update triggers: no client role holds UPDATE on these tables (see the
+-- grants in section 5), so an updated_at trigger would never fire. If a later
+-- stage adds a scan status change, add UPDATE narrowly then, with its trigger.

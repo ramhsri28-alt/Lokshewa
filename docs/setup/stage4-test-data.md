@@ -46,7 +46,16 @@ where schemaname = 'public' and tablename like 'examination_omr_%'
 order by tablename, policyname;
 ```
 
-Expected result: four tables, row level security on for each table, and six policies.
+Expected result: four tables, row level security on for each table, and eight policies
+(two per table: one for select, one for insert). Run this check too. It must return no rows:
+
+```sql
+select grantee, table_name, privilege_type
+from information_schema.table_privileges
+where table_schema = 'public' and table_name like 'examination_omr_%'
+and privilege_type in ('UPDATE', 'DELETE', 'TRUNCATE')
+order by table_name, grantee;
+```
 
 ## 3. Create two test accounts
 
@@ -184,12 +193,17 @@ Security test:
 1. Sign in as test user B.
 2. Open test user A's attempt, scan, and printed pages by their ids.
 3. Each page must show not found, and corrections must fail.
+4. Try to change or remove one of test user A's correction rows directly (SQL Editor is
+   signed in as the owner, so use the app's REST API or a test script with user A's token).
+   The database must deny it: corrections are append-only.
 
 ## 7. Clean up safely
 
 Delete test data in this order. Run only in the test project:
 
 ```sql
+-- Owner-level SQL Editor access bypasses the append-only grants, so these deletes work here.
+-- The same deletes are denied for signed-in app users.
 delete from public.examination_omr_corrections;
 delete from public.examination_omr_detections;
 delete from public.examination_omr_scans;

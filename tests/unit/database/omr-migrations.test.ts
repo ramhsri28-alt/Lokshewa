@@ -22,6 +22,15 @@ const blocks = tableBlocks();
 const tables = blocks.map((block) => block.table);
 const positionOf = new Map(blocks.map((block) => [block.table, block.index]));
 
+// Code only: comment lines are removed so words in prose cannot fail a check
+// (and real statements cannot hide inside a comment).
+const code = sql
+  .split('\n')
+  .filter((line) => !line.trim().startsWith('--'))
+  .join('\n');
+const codeLower = code.toLowerCase();
+const codeOnly = codeLower;
+
 const EXPECTED_ORDER = [
   'examination_omr_sheets',
   'examination_omr_scans',
@@ -67,37 +76,75 @@ describe('OMR migration', () => {
     }
   });
 
-  it('keeps anon out and gives signed-in users table access', () => {
+  it('keeps anon out and gives signed-in users the minimum grants the app needs', () => {
     for (const table of EXPECTED_ORDER) {
       expect(lower).toContain(`revoke all on table public.${table} from anon`);
-      expect(lower).toContain(`grant select, insert, update on table public.${table} to authenticated`);
+      expect(lower).toContain(`revoke all on table public.${table} from public`);
+      expect(lower).toContain(`grant select, insert on table public.${table} to authenticated`);
     }
     expect(lower).not.toContain('to anon');
-    expect(lower).not.toContain('grant all on table public.examination_omr');
+    expect(codeLower).not.toMatch(/grant[^;]*\bupdate\b[^;]*on table public\.examination_omr/);
+    expect(codeLower).not.toMatch(/grant[^;]*\bdelete\b[^;]*on table public\.examination_omr/);
+    expect(codeLower).not.toMatch(/grant all[^;]*on table public\.examination_omr/);
+    expect(codeLower).not.toContain('for all to authenticated');
+    expect(codeLower).not.toContain('for update to authenticated');
+    expect(codeLower).not.toContain('for delete to authenticated');
+    expect(codeLower).not.toContain('for update to public');
+    expect(codeLower).not.toContain('for delete to public');
+  });
+
+  it('keeps corrections append-only at the database level', () => {
+    // Read and add only: no update grant, no delete grant, no update or delete policy.
+    expect(lower).not.toContain('examination_omr_corrections_update');
+    expect(lower).not.toContain('examination_omr_corrections_delete');
+    expect(lower).not.toContain('on public.examination_omr_corrections for update');
+    expect(lower).not.toContain('on public.examination_omr_corrections for delete');
+    expect(lower).not.toContain('on public.examination_omr_corrections for all');
+    expect(lower).toContain('create policy "examination_omr_corrections_select_own"');
+    expect(lower).toContain('create policy "examination_omr_corrections_insert_own"');
+    // Ownership is inherited from the parent scan, so a correction cannot be
+    // added to, moved to, or read from another user's scan.
+    expect(lower).toContain(
+      's.id = scan_id and s.user_id = (select auth.uid())',
+    );
   });
 
   it('limits policies to the signed-in user and to owned rows', () => {
-    expect(lower).toContain('create policy "users own their scans" on public.examination_omr_scans');
-    expect(lower).toContain('create policy "users own their sheets" on public.examination_omr_sheets');
-    expect(lower).toContain('create policy "users own their detections" on public.examination_omr_detections');
-    expect(lower).toContain('create policy "users own their corrections" on public.examination_omr_corrections');
-    expect(lower).toContain('auth.uid() = user_id');
-    expect(lower).toContain('s.user_id = auth.uid()');
-    expect(lower).toContain('a.user_id = auth.uid()');
-    expect(lower).toContain('for all to authenticated');
+    for (const table of EXPECTED_ORDER) {
+      const short = table.replace('examination_omr_', '');
+      expect(lower).toContain(`create policy "examination_omr_${short}_select_own"`);
+      expect(lower).toContain(`create policy "examination_omr_${short}_insert_own"`);
+    }
+    expect(lower).toContain('(select auth.uid()) = user_id');
+    expect(lower).toContain('s.user_id = (select auth.uid())');
+    expect(lower).toContain('a.user_id = (select auth.uid())');
     expect(lower).toContain('for select to authenticated');
+    expect(lower).toContain('for insert to authenticated');
+    // An insert must also prove it links to the user's own parent row.
+    // Otherwise a user could attach a sheet to another user's attempt, or a
+    // scan to another user's sheet, by setting the link field themselves.
+    const insertBlocks = codeLower.match(/create policy "examination_omr_[a-z_]+_insert_own"[\s\S]*?;/g) ?? [];
+    expect(insertBlocks.length).toBe(4);
+    const sheetInsert = insertBlocks.find((block) => block.includes('examination_omr_sheets for insert'))!;
+    expect(sheetInsert).toContain('a.id = attempt_id and a.user_id = (select auth.uid())');
+    const scanInsert = insertBlocks.find((block) => block.includes('examination_omr_scans for insert'))!;
+    expect(scanInsert).toContain('s.id = sheet_id and s.user_id = (select auth.uid())');
+    const detectionInsert = insertBlocks.find((block) => block.includes('examination_omr_detections for insert'))!;
+    expect(detectionInsert).toContain('s.id = scan_id and s.user_id = (select auth.uid())');
+    const correctionInsert = insertBlocks.find((block) => block.includes('examination_omr_corrections for insert'))!;
+    expect(correctionInsert).toContain('s.id = scan_id and s.user_id = (select auth.uid())');
+    // No permissive policy: with RLS on and no matching policy, access is denied.
+    expect(lower).not.toContain('for all to authenticated');
+    expect(lower).not.toContain('for all to public');
   });
 
-  it('reuses the shared updated_at function and does not redefine it', () => {
-    // Check code only: strip comment lines so words in prose do not fail the test.
+  it('adds no update trigger, because no client role can update these tables', () => {
     const codeOnly = lower.split('\n').filter((line) => !line.trim().startsWith('--')).join('\n');
+    expect(codeOnly).not.toContain('create trigger');
     expect(codeOnly).not.toContain('create or replace function public.handle_updated_at');
     expect(codeOnly).not.toContain('set search_path');
     expect(lower).not.toMatch(/create or replace function public\.handle_updated_at\s*\(/);
     expect(lower).not.toMatch(/^set search_path/m);
-    expect(lower).toContain('create trigger examination_omr_scans_set_updated_at');
-    expect(lower).toContain('create trigger examination_omr_sheets_set_updated_at');
-    expect(lower).toContain('execute function public.set_updated_at()');
   });
 
   it('keeps the table checks and indexes', () => {
