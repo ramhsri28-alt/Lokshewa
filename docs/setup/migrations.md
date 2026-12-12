@@ -69,14 +69,39 @@ Expected: `relrowsecurity = true` on all thirty tables, at least fifty-eight pol
 expected in `syllabus_versions`, `examination_configurations`, `documents`, `document_pages`,
 `study_notes`, `questions` or `question_version_keys`.
 
-The four OMR tables must also show `relrowsecurity = true`:
+The four OMR tables must also show `relrowsecurity = true`, and no OMR table may grant
+`UPDATE`, `DELETE` or `TRUNCATE` to `anon`, `authenticated` or `PUBLIC` (corrections are
+append-only):
 
 ```sql
 select relname, relrowsecurity
 from pg_class
 where relname like 'examination_omr_%'
 order by relname;
+
+select table_name, grantee, privilege_type
+from information_schema.table_privileges
+where table_schema = 'public' and table_name like 'examination_omr_%'
+and privilege_type in ('UPDATE', 'DELETE', 'TRUNCATE')
+order by table_name, grantee;
 ```
+
+## Validate the OMR migration on a disposable database
+
+`scripts/validate-omr-postgres.mjs` runs all six migrations against a real PostgreSQL 17
+engine (PGlite, in memory) with two test identities, and checks the OMR grants, policies,
+append-only behaviour, and cross-user isolation. It never touches a network database.
+
+```bash
+npm i --no-save @electric-sql/pglite   # one-time; not a project dependency
+node scripts/validate-omr-postgres.mjs
+```
+
+The migrations are applied once each, in name order, matching this repository's workflow.
+They are not fully idempotent: `create table if not exists` and `create index if not exists`
+are safe to repeat, but `create policy` is not. A second run stops at the first existing
+policy and changes nothing. Never re-run a file by hand on a project where it already applied;
+fix mistakes with a new migration.
 
 `question_version_keys` must show `relrowsecurity = true` and no grant to `authenticated`:
 
