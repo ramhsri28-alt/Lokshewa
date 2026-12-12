@@ -1,6 +1,6 @@
 # Database
 
-**State** Five migrations and twenty-six tables exist as SQL, plus one private storage
+**State** Six migrations and thirty tables exist as SQL, plus one private storage
 bucket. Nothing is applied automatically and no remote project is linked from this
 repository. The examination tables are empty of syllabus content and configuration values,
 the document tables are empty until a user uploads a file, and the question tables are empty
@@ -36,6 +36,10 @@ until the owner writes a question.
 | `public.question_tags` | `id`, `question_id`, `tag` | Tags |
 | `public.question_reviews` | `id`, `question_id`, `reviewer_id`, `action`, `reason`, `validation_summary` | Append-only review history |
 | `public.practice_attempt_results` | `id`, `attempt_id`, `question_reference`, `question_id`, `question_version_id`, `answered`, `is_correct`, `selected_options`, `correct_positions`, `awarded_marks`; unique on `(attempt_id, question_reference)` | Frozen grading of one submitted attempt |
+| `public.examination_omr_sheets` | `id`, `user_id`, `attempt_id`, `sheet_token`, `question_count`, `page_count`, `layout` | Frozen sheet template for one attempt |
+| `public.examination_omr_scans` | `id`, `user_id`, `sheet_id`, `page_number`, `storage_path`, `original_filename`, `mime_type`, `byte_size`, `checksum`, `status`, error fields, image size, `quality`, `detected_markers` | One scanned page |
+| `public.examination_omr_detections` | `id`, `scan_id`, `question_reference`, `question_position`, `page_number`, `detected_options`, `detected_option`, `confidence`, `status`, `reason`, `fill_ratios` | Machine reading of one scan |
+| `public.examination_omr_corrections` | `id`, `scan_id`, `question_reference`, `question_position`, `previous_option`, `corrected_option`, `action`, `note`, `source` | Append-only manual corrections |
 
 Storage: a private bucket `documents` with a 20 MB object limit, reached only through
 `services/storage` and owner-scoped bucket policies.
@@ -73,6 +77,8 @@ profile makes a preferences row.
 - Practice reuses the attempt tables. `configuration_id` is nullable, and a check keeps the mode
   to the three practice values. The mode-specific rule is a value in the frozen snapshot, never a
   column default that could pass for an official rule.
+- OMR sheets, scans, detections and corrections allow the authenticated owner only. Detections
+  and corrections inherit ownership from their scan. `anon` has no access.
 
 Details: [../documents/README.md](../documents/README.md),
 [../examination/domain-model.md](../examination/domain-model.md),
@@ -94,7 +100,6 @@ Procedure: [../setup/migrations.md](../setup/migrations.md).
 
 | Stage | Tables |
 |---|---|
-| 5 | `omr_sheets`, `omr_marks`, `exam_results` |
 | 5 | `ai_conversations`, `ai_messages`, `ai_memory_entries` |
 | 6 | `affairs_items`, `affairs_sources`, `affairs_tags` |
 | 7 | `topic_stats`, `revision_queue` |

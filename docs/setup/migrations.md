@@ -20,6 +20,7 @@ files never share a prefix (a unit test checks this).
 | `20261212000000_create_examination_foundation.sql` | `examinations`, `papers`, `syllabus_versions`, `subjects`, `chapters`, `topics`, `examination_configurations`, `examination_attempts`, `examination_attempt_questions`; RLS; two immutability triggers; three structure rows (one examination, three papers) |
 | `20261213000000_create_document_library.sql` | `documents`, `document_pages`, `document_processing_sections`, `document_chapters`, `document_sections`, `study_notes`, `study_note_sources`; RLS; private `documents` storage bucket and its policies; approved-note immutability trigger |
 | `20261214000000_create_question_bank.sql` | `questions`, `question_options`, `question_versions`, `question_version_keys`, `question_sources`, `question_tags`, `question_reviews`, `practice_attempt_results`; RLS and policies; four security-definer functions; the attempt extension (`mode`, counts, penalty, duration, nullable `configuration_id`) |
+| `20261215000000_create_omr_examination_tables.sql` | `examination_omr_sheets`, `examination_omr_scans`, `examination_omr_detections`, `examination_omr_corrections`; RLS, grants, and ownership policies; `updated_at` triggers that reuse `set_updated_at()` |
 
 The examination migration adds structure only. It inserts no syllabus version, no subject,
 no chapter, no topic, no configuration value and no question. Paper II and Paper III are
@@ -62,11 +63,20 @@ where schemaname = 'storage' and tablename = 'objects'
 order by policyname;
 ```
 
-Expected: `relrowsecurity = true` on all twenty-six tables, at least fifty policies across
+Expected: `relrowsecurity = true` on all thirty tables, at least fifty-six policies across
 `public` and `storage`, and three paper rows where `paper-2` and `paper-3` have the status
 `reserved`. The `documents` bucket exists with `public = false` and a 20 MB limit. No row is
 expected in `syllabus_versions`, `examination_configurations`, `documents`, `document_pages`,
 `study_notes`, `questions` or `question_version_keys`.
+
+The four OMR tables must also show `relrowsecurity = true`:
+
+```sql
+select relname, relrowsecurity
+from pg_class
+where relname like 'examination_omr_%'
+order by relname;
+```
 
 `question_version_keys` must show `relrowsecurity = true` and no grant to `authenticated`:
 

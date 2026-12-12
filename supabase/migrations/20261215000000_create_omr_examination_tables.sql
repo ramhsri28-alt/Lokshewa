@@ -2,8 +2,32 @@
 -- Adds forward-only tables for OMR scan storage, sheet identity, detection results, and corrections.
 -- All tables use row-level security; ownership is checked both here and in RPCs.
 -- Note: security-definer functions must begin with set search_path = '' (enforced by test).
+--
+-- Creation order follows foreign-key dependencies (verified 2026-12-12):
+--   profiles, examination_attempts            (earlier migrations)
+--   -> examination_omr_sheets                 (needs profiles, examination_attempts)
+--   -> examination_omr_scans                  (needs profiles, examination_omr_sheets)
+--   -> examination_omr_detections             (needs examination_omr_scans)
+--   -> examination_omr_corrections            (needs examination_omr_scans)
+-- There is no circular dependency: no OMR table references a table created later.
 
--- 1. OMR scans: one row per photographed/scanned page
+-- 1. OMR sheets: stored template geometry and token
+create table if not exists public.examination_omr_sheets (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  attempt_id uuid not null references public.examination_attempts (id) on delete cascade,
+  sheet_token text not null,
+  question_count integer not null check (question_count > 0 and question_count <= 500),
+  page_count integer not null check (page_count > 0),
+  layout jsonb not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+comment on table public.examination_omr_sheets is
+'Frozen sheet template: question order, option counts, bubble positions, and identity block geometry. Links to the attempt that generated it.';
+
+-- 2. OMR scans: one row per photographed/scanned page
 create table if not exists public.examination_omr_scans (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles (id) on delete cascade,
@@ -29,22 +53,6 @@ create table if not exists public.examination_omr_scans (
 
 comment on table public.examination_omr_scans is
 'One scanned/photographed page of an OMR sheet. Linked to the sheet template it belongs to.';
-
--- 2. OMR sheets: stored template geometry and token
-create table if not exists public.examination_omr_sheets (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references public.profiles (id) on delete cascade,
-  attempt_id uuid not null references public.examination_attempts (id) on delete cascade,
-  sheet_token text not null,
-  question_count integer not null check (question_count > 0 and question_count <= 500),
-  page_count integer not null check (page_count > 0),
-  layout jsonb not null,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
-comment on table public.examination_omr_sheets is
-'Frozen sheet template: question order, option counts, bubble positions, and identity block geometry. Links to the attempt that generated it.';
 
 -- 3. OMR detections: machine reading of one scan
 create table if not exists public.examination_omr_detections (
@@ -88,29 +96,51 @@ alter table public.examination_omr_sheets enable row level security;
 alter table public.examination_omr_detections enable row level security;
 alter table public.examination_omr_corrections enable row level security;
 
+-- Client roles need table grants before policies apply. Anon gets nothing;
+-- authenticated rows are still limited by the ownership policies below.
+revoke all on table public.examination_omr_scans from anon;
+revoke all on table public.examination_omr_sheets from anon;
+revoke all on table public.examination_omr_detections from anon;
+revoke all on table public.examination_omr_corrections from anon;
+
+grant select, insert, update on table public.examination_omr_scans to authenticated;
+grant select, insert, update on table public.examination_omr_sheets to authenticated;
+grant select, insert, update on table public.examination_omr_detections to authenticated;
+grant select, insert, update on table public.examination_omr_corrections to authenticated;
+
 -- 6. RLS policies: users can only access their own data
 
 -- examination_omr_scans policies
 create policy "users own their scans" on public.examination_omr_scans
-  using (auth.uid() = user_id);
+  for all to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
 
 create policy "users can view their sheets scans" on public.examination_omr_scans
+  for select to authenticated
   using (exists (select 1 from public.examination_omr_sheets s where s.id = sheet_id and s.user_id = auth.uid()));
 
 -- examination_omr_sheets policies
 create policy "users own their sheets" on public.examination_omr_sheets
-  using (auth.uid() = user_id);
+  for all to authenticated
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);
 
 create policy "users can view their attempt sheets" on public.examination_omr_sheets
+  for select to authenticated
   using (exists (select 1 from public.examination_attempts a where a.id = attempt_id and a.user_id = auth.uid()));
 
 -- examination_omr_detections policies
 create policy "users own their detections" on public.examination_omr_detections
-  using (exists (select 1 from public.examination_omr_scans s where s.id = scan_id and s.user_id = auth.uid()));
+  for all to authenticated
+  using (exists (select 1 from public.examination_omr_scans s where s.id = scan_id and s.user_id = auth.uid()))
+  with check (exists (select 1 from public.examination_omr_scans s where s.id = scan_id and s.user_id = auth.uid()));
 
 -- examination_omr_corrections policies
 create policy "users own their corrections" on public.examination_omr_corrections
-  using (exists (select 1 from public.examination_omr_scans s where s.id = scan_id and s.user_id = auth.uid()));
+  for all to authenticated
+  using (exists (select 1 from public.examination_omr_scans s where s.id = scan_id and s.user_id = auth.uid()))
+  with check (exists (select 1 from public.examination_omr_scans s where s.id = scan_id and s.user_id = auth.uid()));
 
 -- 7. Indexes for performance
 create index if not exists examination_omr_scans_user_id_idx on public.examination_omr_scans (user_id);
@@ -128,17 +158,12 @@ create index if not exists examination_omr_corrections_scan_id_idx on public.exa
 create index if not exists examination_omr_corrections_question_idx on public.examination_omr_corrections (question_reference);
 
 -- 8. Update updated_at triggers
-set search_path = '';
+-- Reuse public.set_updated_at() from the profiles migration. Defining a second
+-- function here would shadow the shared one and break the search_path rule.
+create trigger examination_omr_scans_set_updated_at
+  before update on public.examination_omr_scans
+  for each row execute function public.set_updated_at();
 
-create or replace function public.handle_updated_at()
-returns trigger as $$
-begin
-  new.updated_at = now();
-  return new;
-end;
-$$ language plpgsql;
-
-revoke execute on function public.handle_updated_at from public;
-
-create trigger handle_omr_scans_updated_at before update on public.examination_omr_scans for each row execute procedure public.handle_updated_at();
-create trigger handle_omr_sheets_updated_at before update on public.examination_omr_sheets for each row execute procedure public.handle_updated_at();
+create trigger examination_omr_sheets_set_updated_at
+  before update on public.examination_omr_sheets
+  for each row execute function public.set_updated_at();
