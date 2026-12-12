@@ -20,6 +20,7 @@ export const ROUTES = {
   notes: '/notes',
   questions: '/questions',
   practice: '/practice',
+  omr: '/omr',
 } as const;
 
 /** Pages that need a verified session. */
@@ -31,6 +32,7 @@ export const PROTECTED_ROUTES: readonly string[] = [
   ROUTES.notes,
   ROUTES.questions,
   ROUTES.practice,
+  ROUTES.omr,
 ];
 
 /** Pages that a signed-in user does not need. */

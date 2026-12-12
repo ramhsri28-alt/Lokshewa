@@ -196,6 +196,12 @@ export default async function ExaminationPage() {
 
       <div className="flex flex-wrap gap-3 text-sm">
         <Link
+          href={ROUTES.omr}
+          className="rounded-md border border-slate-900 bg-slate-900 px-4 py-2 font-medium text-white no-underline"
+        >
+          Open OMR
+        </Link>
+        <Link
           href={ROUTES.dashboard}
           className="rounded-md border border-slate-300 bg-white px-4 py-2 font-medium text-slate-900 no-underline"
         >

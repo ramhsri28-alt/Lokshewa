@@ -15,6 +15,7 @@ function matches(row: Row, filters: ((row: Row) => boolean)[]): boolean {
 class FakeQuery implements PromiseLike<{ data: Row[] | null; error: null }> {
   private filters: ((row: Row) => boolean)[] = [];
   private orderSpec: { column: string; ascending: boolean } | null = null;
+  private limitCount: number | null = null;
   private insertRows: Row[] | null = null;
   private upsertRows: Row[] | null = null;
   private updatePatch: Row | null = null;
@@ -33,8 +34,19 @@ class FakeQuery implements PromiseLike<{ data: Row[] | null; error: null }> {
     return this;
   }
 
+  in(column: string, values: readonly unknown[]): this {
+    const allowed = new Set(values);
+    this.filters.push((row) => allowed.has(row[column]));
+    return this;
+  }
+
   order(column: string, options: { ascending?: boolean } = {}): this {
     this.orderSpec = { column, ascending: options.ascending ?? true };
+    return this;
+  }
+
+  limit(count: number): this {
+    this.limitCount = count;
     return this;
   }
 
@@ -103,7 +115,7 @@ class FakeQuery implements PromiseLike<{ data: Row[] | null; error: null }> {
       for (const row of target) {
         Object.assign(row, this.updatePatch, { updated_at: new Date().toISOString() });
       }
-      return this.sorted(target);
+      return this.limitCount === null ? this.sorted(target) : this.sorted(target).slice(0, this.limitCount);
     }
 
     return this.sorted(this.rows.filter((row) => matches(row, this.filters)));
@@ -159,8 +171,35 @@ export function createFakeClient(input: FakeTables = {}): FakeClient {
       const keyColumns =
         table === 'examination_attempt_questions'
           ? ['attempt_id', 'question_reference']
-          : ['id'];
+          : table === 'practice_attempt_results'
+            ? ['attempt_id', 'question_reference']
+            : ['id'];
       return new FakeQuery(rows, keyColumns);
+    },
+    rpc(name: string, args: Record<string, unknown>) {
+      if (name === 'grade_practice_attempt') {
+        const attemptId = args.p_attempt_id as string;
+        const attemptQuestions = tables.examination_attempt_questions ?? [];
+        const keys = tables.question_version_keys ?? [];
+        const rows = attemptQuestions
+          .filter((row) => row.attempt_id === attemptId)
+          .map((row) => {
+            const key = keys.find((candidate) => candidate.version_id === row.question_version_id);
+            const picked = ((row.selected_options as string[] | null) ?? []).map((value) => Number(value));
+            const correct = (key?.correct_positions as number[] | null) ?? [];
+            const answered = picked.length > 0;
+            const isCorrect =
+              answered && correct.length > 0 && picked.every((value) => correct.includes(value)) && correct.every((value) => picked.includes(value));
+            return {
+              question_reference: row.question_reference as string,
+              answered,
+              is_correct: isCorrect,
+              correct_positions: correct,
+            };
+          });
+        return Promise.resolve({ data: rows, error: null });
+      }
+      return Promise.resolve({ data: [], error: null });
     },
   } as unknown as SupabaseClient;
 
