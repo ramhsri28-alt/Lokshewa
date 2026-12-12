@@ -13,6 +13,9 @@ basic headers. Storage, OMR images and AI keys arrive in later stages.
 | API guard | Each route under `apps/web/app/api/v1/` | Returns `401` JSON, never a redirect |
 | User id from the session | Repositories receive `user.id` from the verified session | A form value is never trusted as an identity |
 | Row-level security | `supabase/migrations/*` | `select`/`update` limited to `auth.uid()`, `anon` revoked |
+| Examination reference data | Migration 3 | Read-only for signed-in users. No write policy: there is no admin role |
+| Attempt ownership | `services/database/attempts-repository.ts` + RLS | Queries filter on `user_id`; another user's attempt is reported as not found |
+| Attempt immutability | Migration 3 triggers | A submitted attempt and its answers cannot change |
 | Input validation | `shared/schemas/*` | Same schema on the form and on the server |
 | Safe errors | `services/authentication/errors.ts`, `services/database/errors.ts` | No vendor text, no email echo, no key material |
 | Safe redirects | `services/authentication/safe-redirect.ts` | Blocks `//host`, schemes and control characters |
@@ -64,6 +67,7 @@ basic headers. Storage, OMR images and AI keys arrive in later stages.
 | Stage | Security work |
 |---|---|
 | 1 | Session handling, secrets policy, first RLS policies, route guards, headers |
+| 1 (examination foundation) | Reference data is read-only; attempts and answers are owner-only and frozen after submission |
 | 3 | Private storage, upload validation |
 | 5 | OMR image handling and retention |
 | 6 | Key isolation, prompt boundary, per-user AI memory |

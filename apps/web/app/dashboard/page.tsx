@@ -43,6 +43,12 @@ export default async function DashboardPage() {
         </div>
         <div className="flex gap-2">
           <Link
+            href={ROUTES.examination}
+            className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 no-underline"
+          >
+            Examination
+          </Link>
+          <Link
             href={ROUTES.settings}
             className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 no-underline"
           >

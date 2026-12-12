@@ -6,12 +6,15 @@ export type ApiErrorCode =
   | 'forbidden'
   | 'not_found'
   | 'registration_closed'
+  | 'examination_not_ready'
+  | 'conflict'
   | 'invalid_credentials'
   | 'email_not_confirmed'
   | 'provider_not_configured'
   | 'rate_limited'
   | 'config_error'
   | 'server_error';
+
 
 export interface ApiError {
   code: ApiErrorCode;

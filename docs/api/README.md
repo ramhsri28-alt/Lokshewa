@@ -1,6 +1,7 @@
 # API
 
-**State** Stage 1 has three endpoints. Everything else is still a plan.
+**State** Authentication and profile endpoints plus the examination foundation endpoints.
+Everything else is still a plan.
 
 ## Conventions
 
@@ -64,6 +65,66 @@ Request:  { preferredLanguage: 'ne' | 'en', timezone: string }   (IANA name)
 Response 200: { data: UserPreferences, error: null }
 Errors:   400 invalid_input, 401 unauthenticated, 503 config_error
 ```
+
+### GET /api/v1/examination
+
+Auth: required. Reference data for the temporary overview. No configuration values.
+
+```
+Response 200: { data: { papers: PaperOverview[] }, error: null }
+```
+
+Each paper reports its status, readiness, syllabus version count, active version label,
+number of syllabus rows, and configuration status. A paper with no configuration reports
+`null`, never a made-up value.
+
+### GET /api/v1/examination/attempts
+
+Auth: required. The signed-in user's attempts, newest first.
+
+```
+Response 200: { data: { attempts: ExaminationAttempt[] }, error: null }
+```
+
+### POST /api/v1/examination/attempts
+
+Auth: required. Creates a draft attempt.
+
+```
+Request:  { paperCode: 'paper-1' | 'paper-2' | 'paper-3' }
+Response 201: { data: ExaminationAttempt, error: null }
+Errors:   400 invalid_input, 401 unauthenticated,
+          404 not_found (unknown paper),
+          409 examination_not_ready (no approved, active, open configuration)
+```
+
+### GET /api/v1/examination/attempts/:attemptId
+
+Auth: required. Returns `{ attempt, questions }`. Another user's attempt is
+`404 not_found`, never exposed.
+
+### POST /api/v1/examination/attempts/:attemptId/start
+
+Auth: required. `draft` to `in_progress`. `409 conflict` for any other state.
+
+### PATCH /api/v1/examination/attempts/:attemptId/answers
+
+Auth: required. Saves selected options, review marks and unanswered state.
+
+```
+Request:  { answers: [{ questionReference, position, questionType,
+                        optionCount?, selectedOptions, markedForReview }] }
+Response 200: { data: { questions: AttemptQuestion[] }, error: null }
+Errors:   400 invalid_input (schema, duplicate position, duplicate reference),
+          409 conflict (attempt submitted or evaluated)
+```
+
+### POST /api/v1/examination/attempts/:attemptId/submit
+
+Auth: required. `in_progress` to `submitted` and sets `submitted_at`.
+
+There is no evaluation endpoint. Evaluation needs a verified answer key, and the question
+bank does not exist yet.
 
 ## Planned endpoint groups (not implemented)
 

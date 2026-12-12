@@ -5,7 +5,12 @@ examination.
 
 **Stage 1 is implemented in code:** a Next.js app with Supabase email/password and Google
 authentication, a protected placeholder dashboard, account settings, the first database
-migrations and CI. No study feature exists yet.
+migrations and CI.
+
+The core study and examination foundation is also implemented: the examination, paper,
+subject, chapter and topic structure; configuration and syllabus version lifecycles; the
+attempt lifecycle; and a read-only examination overview. No syllabus content and no official
+examination value is recorded.
 
 ## Status
 
@@ -14,8 +19,8 @@ migrations and CI. No study feature exists yet.
 | Repository structure | Defined |
 | Documentation | Current |
 | Development workflow | Defined |
-| Application code | Stage 1 only: auth, profile, preferences, health of the shell |
-| Database schema | Two tables: `profiles`, `user_preferences` (migrations written, not applied) |
+| Application code | Auth, profile, preferences, examination foundation, temporary overview |
+| Database schema | Eleven tables in three migrations (written, not applied) |
 | Supabase project | Not created. No credentials in this repository |
 | Google OAuth | Code complete, credentials not configured |
 | Tests and CI | Unit tests pass, lint/typecheck/build pass, `ci.yml` added |
@@ -28,16 +33,18 @@ Stage detail: [ROADMAP.md](ROADMAP.md).
 - `/` entry page.
 - `/login`, `/signup`, `/reset-password`, `/reset-password/new`.
 - `/auth/callback` for OAuth and email links.
-- `/dashboard` and `/settings`, available only to a signed-in user.
+- `/dashboard`, `/settings` and `/examination`, available only to a signed-in user.
 - `/api/v1/auth/session`, `/api/v1/profile`, `/api/v1/preferences`.
+- `/api/v1/examination` and the attempt endpoints under `/api/v1/examination/attempts`.
 - Profile and preference rows created by database triggers, protected by row-level
   security.
 
 ## What does not exist yet
 
-No syllabus, no questions, no MCQ practice, no exam simulation, no OMR, no notes, no PDF
-tools, no OCR, no AI assistant, no current affairs, no progress data, no notifications.
-The dashboard says so instead of showing fake numbers.
+No syllabus content, no questions, no MCQ practice, no exam simulation, no OMR, no notes, no
+PDF tools, no OCR, no AI assistant, no current affairs, no progress data, no notifications.
+Paper II and Paper III stay empty. The interface says so instead of showing fake numbers or
+fake scores.
 
 ## Quick start
 

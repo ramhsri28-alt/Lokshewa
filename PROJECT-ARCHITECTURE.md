@@ -43,6 +43,8 @@ loksewa-desk/
 │       └── next.config.ts           Security headers, repo root tracing
 │
 ├── modules/                         Business logic, grouped by capability
+│   ├── examination/ ·               Shared examination rules: papers, configuration,
+│   │                                syllabus versions, attempts, readiness
 │   ├── papers/
 │   │   ├── paper-1/                 The only paper under active development
 │   │   │   ├── syllabus/            Syllabus model and mapping (empty)
@@ -81,7 +83,7 @@ loksewa-desk/
 │   └── constants/ ·                 Fixed names, limits, enums
 │
 ├── supabase/
-│   ├── migrations/ ·                Forward-only SQL migrations (2 files)
+│   ├── migrations/ ·                Forward-only SQL migrations (3 files)
 │   └── seed/                        Non-official test fixtures only (empty)
 │
 ├── tests/
@@ -142,6 +144,9 @@ Diagram: [docs/architecture/layers.md](docs/architecture/layers.md).
 | Row shapes | `services/database/profiles-repository.ts` | Snake case stays here |
 | Input contracts | `shared/schemas/*` | Used by forms, actions and routes |
 | Route decision | `apps/web/lib/route-guard.ts` | Pure, tested without a server |
+| Examination rules | `modules/examination/*` | Pure rules plus attempt orchestration; no React |
+| Examination reads | `services/database/examination-repository.ts` | Catalog reads, snake_case stays here |
+| Attempt reads and writes | `services/database/attempts-repository.ts` | Every query filters on `user_id` |
 
 ---
 
@@ -218,7 +223,12 @@ Details: [docs/architecture/ai-providers.md](docs/architecture/ai-providers.md).
 
 ## 7. Database and migrations
 
-- Two tables exist in Stage 1: `profiles` and `user_preferences`.
+- Eleven tables exist: `profiles`, `user_preferences`, and the examination tables
+  (`examinations`, `papers`, `syllabus_versions`, `subjects`, `chapters`, `topics`,
+  `examination_configurations`, `examination_attempts`,
+  `examination_attempt_questions`).
+- The examination tables hold structure only. No syllabus row and no configuration value
+  exists yet.
 - Migrations are forward-only SQL files in `supabase/migrations`, named with a sortable
   timestamp prefix.
 - No migration is edited after it is applied. A fix is a new migration.

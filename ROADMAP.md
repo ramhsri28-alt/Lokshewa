@@ -11,6 +11,56 @@ Legend: `[ ]` not started · `[~]` in progress · `[x]` complete
 
 ---
 
+## Approved product-development order
+
+The owner's order is authoritative. This file does not reorder it.
+
+| Product step | Capability | Where it is described below |
+|---|---|---|
+| 1 | Core study and examination foundation | Foundation stage, below |
+| 2 | PDF intelligence and notes | Stage 3 |
+| 3 | Question bank and MCQ practice | Stage 4 |
+| 4 | OMR examination | Stage 5 |
+| 5 | AI Study Companion | Stage 6 |
+| 6 | Current affairs | Stage 7 |
+| 7 | Progress tracking and intelligent revision | Stage 8 |
+| 8 | Background agent and notifications | Stage 9 |
+
+Product step 1 builds the reusable structure. It does **not** collect or activate the
+official syllabus, and it does not create questions. Those remain later work.
+
+---
+
+## Foundation stage — Core study and examination foundation
+
+- [x] Examination, paper, subject, chapter, topic and syllabus version structure
+- [x] Three papers represented, Paper II and Paper III reserved and empty
+- [x] Versioned examination configuration with required and optional values
+- [x] Verification and approval lifecycle; active needs approved and complete
+- [x] Syllabus version history with source, active flag and successor link
+- [x] Attempt lifecycle with owner-only access and immutable submitted attempts
+- [x] Scoring function that takes the marking rule as input
+- [x] Migration 3: nine tables, RLS, immutability triggers, structure rows only
+- [x] Read-only overview at `/examination` and examination and attempt API routes
+- [x] Unit tests for every rule, the service and the migration file
+- [x] Documentation: domain model, configuration, versioning, attempt lifecycle
+- [ ] Paper I syllabus content collected from an official source and activated
+- [ ] A real, verified configuration approved and active
+- [ ] The three checks above run against a real Supabase project
+
+**Purpose** A reusable foundation that PDF, question-bank and OMR work can build on.
+**Depends on** The technical Stage 1 code.
+**Planned modules** `modules/examination`, `services/database`, `shared/types`,
+`shared/schemas`, `shared/constants`, `supabase/migrations`.
+**Testing** Lint, typecheck, unit tests and production build pass. The database behaviour
+has not been run against a live project: the migration is written but not applied.
+**Completion criteria** Every rule above has a test, the migration applies from an empty
+database, and no unverified value can become active.
+**Documentation** `docs/examination/domain-model.md`, `configuration-lifecycle.md`,
+`syllabus-versioning.md`, `attempt-lifecycle.md`.
+
+---
+
 ## Stage 0 — Repository and architecture foundation
 
 - [x] Top-level documentation set

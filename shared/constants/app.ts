@@ -15,10 +15,15 @@ export const ROUTES = {
   authCallback: '/auth/callback',
   dashboard: '/dashboard',
   settings: '/settings',
+  examination: '/examination',
 } as const;
 
 /** Pages that need a verified session. */
-export const PROTECTED_ROUTES: readonly string[] = [ROUTES.dashboard, ROUTES.settings];
+export const PROTECTED_ROUTES: readonly string[] = [
+  ROUTES.dashboard,
+  ROUTES.settings,
+  ROUTES.examination,
+];
 
 /** Pages that a signed-in user does not need. */
 export const GUEST_ONLY_ROUTES: readonly string[] = [ROUTES.login, ROUTES.signup];
