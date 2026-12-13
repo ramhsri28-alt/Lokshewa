@@ -54,6 +54,8 @@ export interface PrintedReviewRow {
   finalOption: number | null;
   /** True when the final option may be graded. */
   resolved: boolean;
+  /** Frozen option count for this question (from its snapshot/option_count). */
+  optionCount: number;
 }
 
 export interface PrintedOverview {
@@ -182,6 +184,7 @@ async function collectRows(
       correction: correction ?? null,
       finalOption,
       resolved,
+      optionCount: question.optionCount ?? question.snapshot.options.length,
     };
   });
 

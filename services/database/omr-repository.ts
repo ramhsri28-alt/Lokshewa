@@ -324,6 +324,11 @@ export async function insertOmrDetections(
   scanId: string,
   readings: readonly NewDetection[],
 ): Promise<ApiResult<OmrDetection[]>> {
+  // The `confidence` column is numeric(3,3): exactly 1 does not fit and the
+  // insert fails with numeric field overflow. Detectors routinely report a
+  // perfectly certain reading as 1, so clamp to the storable range here.
+  const storableConfidence = (value: number): number =>
+    Math.min(0.999, Math.max(0, value));
   const rows = readings.map((reading) => ({
     scan_id: scanId,
     question_reference: reading.questionReference,
@@ -331,7 +336,7 @@ export async function insertOmrDetections(
     page_number: reading.page,
     detected_options: reading.detectedOptions,
     detected_option: reading.detectedOption,
-    confidence: reading.confidence,
+    confidence: storableConfidence(reading.confidence),
     status: reading.status,
     reason: reading.reason,
     fill_ratios: reading.fillRatios,

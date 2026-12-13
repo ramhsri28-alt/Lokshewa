@@ -82,11 +82,16 @@ describe('attempt service', () => {
     expect(result.data?.questions).toEqual([]);
   });
 
-  it('starts a draft attempt and records the start time', async () => {
-    const { client } = createFakeClient({ examination_attempts: [attemptRow()] });
+  it('starts a draft attempt and keeps the start time set at insert', async () => {
+    // startedAt is written at INSERT (the immutability trigger freezes it
+    // afterwards), so a draft created by createAttempt already carries it and
+    // startAttempt must not overwrite it.
+    const { client } = createFakeClient({
+      examination_attempts: [attemptRow({ started_at: '2026-12-12T00:30:00.000Z' })],
+    });
     const result = await startAttempt(client, 'user-1', 'attempt-1');
     expect(result.data?.status).toBe('in_progress');
-    expect(result.data?.startedAt).toBeTruthy();
+    expect(result.data?.startedAt).toBe('2026-12-12T00:30:00.000Z');
   });
 
   it('refuses to start an already submitted attempt', async () => {

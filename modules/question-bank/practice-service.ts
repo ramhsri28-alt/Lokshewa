@@ -257,6 +257,9 @@ export async function startPractice(
     mode: rules.mode,
     snapshot: rulesSnapshot(actualRules, seed, startedAt.toISOString()),
     timeLimitSeconds: actualRules.durationSeconds,
+    // Set at insert: the database freezes started_at on the immutability trigger,
+    // so the later draft -> in_progress update cannot supply it (23514).
+    startedAt: startedAt.toISOString(),
   });
   if (attempt.error) return { data: null, error: attempt.error };
 
@@ -278,7 +281,6 @@ export async function startPractice(
 
   const started = await updatePracticeAttempt(client, userId, attempt.data.id, {
     status: 'in_progress',
-    startedAt: startedAt.toISOString(),
   });
   if (started.error) return { data: null, error: started.error };
 

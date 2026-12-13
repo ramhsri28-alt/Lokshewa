@@ -27,6 +27,7 @@ files never share a prefix (a unit test checks this).
 | `20261215000000_create_omr_examination_tables.sql` | `examination_omr_sheets`, `examination_omr_scans`, `examination_omr_detections`, `examination_omr_corrections`; minimum grants (select, insert only; corrections are append-only); eight per-action ownership policies |
 | `20261216000000_create_ai_study_companion.sql` | `ai_conversations`, `ai_messages`, `ai_message_citations`, `ai_memories`, `ai_generated_questions`, `ai_content_chunks`; RLS and owner policies; messages are append-only for the client |
 | `20261217000000_create_ai_rate_limits.sql` | `ai_rate_limits` (PK `user_id` + `window_start`); RLS on, no policy, no client grant; `consume_ai_rate_limit()` for `authenticated`; `purge_ai_rate_limits()` for `service_role` only |
+| `20261218000000_fix_attempt_evaluation_transition.sql` | Redefines `enforce_attempt_immutability()` so the one legitimate `submitted → evaluated` close (recording the score) is allowed, while `submitted_at`, owner/paper/configuration/snapshot, `started_at` and `time_limit_seconds` stay frozen and evaluated attempts stay read-only. No table, policy or grant change |
 
 The examination migration adds structure only. It inserts no syllabus version, no subject,
 no chapter, no topic, no configuration value and no question. Paper II and Paper III are
@@ -88,6 +89,12 @@ new `ai_rate_limits` table has none by design) and 3 on
 `reserved`. The `documents` bucket exists with `public = false` and a 20 MB limit. No row is
 expected in `syllabus_versions`, `examination_configurations`, `documents`, `document_pages`,
 `study_notes`, `questions` or `question_version_keys`.
+
+All nine migrations are applied to the dedicated project `tgbmlffathagthldwzrq` (verified
+2026-12-13; see [../verification/stage4-stage5-operational.md](../verification/stage4-stage5-operational.md)).
+Migration 9 was applied with `supabase db push --remote` and verified:
+`submitted → evaluated` succeeds and records the score; every other change to a
+submitted or evaluated attempt is still rejected.
 
 The four OMR tables must also show `relrowsecurity = true`, and no OMR table may grant
 `UPDATE`, `DELETE` or `TRUNCATE` to `anon`, `authenticated` or `PUBLIC` (corrections are

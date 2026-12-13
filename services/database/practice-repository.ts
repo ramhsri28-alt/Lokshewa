@@ -159,6 +159,12 @@ export interface NewPracticeAttemptValues {
   mode: PracticeMode;
   snapshot: Record<string, unknown>;
   timeLimitSeconds: number | null;
+  /**
+   * `started_at` must be supplied here, at insert time: the
+   * `enforce_attempt_immutability()` trigger freezes `started_at` after the
+   * first row version exists, so setting it in a later UPDATE fails with 23514.
+   */
+  startedAt: string;
 }
 
 export async function insertPracticeAttempt(
@@ -174,6 +180,7 @@ export async function insertPracticeAttempt(
       mode: values.mode,
       configuration_snapshot: values.snapshot,
       status: 'draft',
+      started_at: values.startedAt,
       time_limit_seconds: values.timeLimitSeconds,
     })
     .select(ATTEMPT_COLUMNS)

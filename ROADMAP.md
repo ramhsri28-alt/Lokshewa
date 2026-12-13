@@ -3,11 +3,15 @@
 Ten stages, in order. A stage opens only when the previous stage meets its completion
 criteria. **A folder existing is not completion.**
 
-Status now: **Stage 1, product step 2 (PDF intelligence and notes) and product step 3
-(question bank and MCQ practice) are implemented, not yet accepted.** The code, migrations,
-tests and CI exist. Sign-in, uploads, storage, OCR, the question tables and the practice
-functions have not been tested against a real Supabase project, because no project or
-credential is configured in this repository.
+Status now: **Stage 1, product steps 2–5 (PDF intelligence, question bank, OMR and the AI
+Study Companion) are implemented and operationally verified against the dedicated Supabase
+project through the API — but not yet accepted.** The code, nine migrations, tests and CI
+exist. Sign-in, uploads, the practice/OMR/AI flows and the shared rate limiter have been
+run against the real project with temporary accounts (deleted afterwards). Still pending:
+a live AI provider (no `AI_*` secret configured), signed-in browser verification at
+375px/1280px (the Freebuff preview cannot complete sign-in), physical camera/printer
+checks, an external storage provider (not approved), and owner acceptance. See
+[docs/verification/stage4-stage5-operational.md](docs/verification/stage4-stage5-operational.md).
 
 Legend: `[ ]` not started · `[~]` in progress · `[x]` complete
 
@@ -209,7 +213,7 @@ documented.
 - [x] Migration 5: eight tables, key table with no grant, four functions, attempt extension
 - [x] Functional screens: bank, editor, review queue, practice setup, test, result
 - [x] Unit tests for rules, generation review, practice, schemas and the migration
-- [ ] Migration 5 applied to a real Supabase project and checked there
+- [x] Migration 5 applied to the real Supabase project and checked there
 - [ ] AI provider adapters (Stage 6); generation is closed until then
 - [ ] A real Paper I syllabus, so mapping can be confirmed
 - [ ] Final visual design (later stage)
@@ -223,33 +227,45 @@ scoring reuse, schemas and the migration file. No live database call was made.
 **Completion criteria** Approved questions only reach practice; results keep the version they
 used; no exam rule is hardcoded outside a configuration; the key never reaches the browser
 before submission.
-**Documentation** [docs/questions/README.md](docs/questions/README.md).
+**Documentation** [docs/questions/README.md](docs/questions/README.md). **Operational
+verification (2026-12-13)** Digital start/answer/submit/re-submit and cross-user denial
+verified against the real project. Three defects found and fixed: `started_at` is now set at
+insert, and migration 9 permits exactly the `submitted → evaluated` close while keeping
+submitted attempts immutable otherwise.
 
 ---
 
 ## Stage 5 — OMR examination
 
-**Purpose** Full paper simulation with OMR sheets and evaluation.
-**Depends on** Stage 4.
-**Planned modules** `modules/omr-engine`, `modules/papers/paper-1/exam-simulation`.
-**Deliverables**
-- Timed full-paper simulation.
-- OMR sheet layout per Q4, image upload, mark detection.
-- Manual-correction step before results are final.
-- Result report: score, time, section accuracy.
+**Status (2026-12-13)** Implemented and verified against the real project through the API
+with deterministic synthetic scans, but **not hardware-verified** (no physical printer or
+camera in the environment) and **not browser-verified signed-in** (preview sign-in is
+blocked — see the verification record).
+
+- [x] Timed full-paper simulation (digital OMR)
+- [x] OMR sheet layout, printable PDF at 100% A4, linked to the correct attempt
+- [x] Image upload (PNG/JPEG/WebP, ≤10 MB), marker/token detection, answer extraction
+- [x] Manual-correction step before results are final; uncertain reads are flagged, never guessed
+- [x] Result report: score, counts, per-question detail after evaluation only
+- [x] Camera capture affordance (`capture="environment"`) and `camera=(self)` policy;
+      physical camera still pending
+- [x] Detection confidence clamped to the `numeric(3,3)` column range (fixes live 22003)
 **Testing** Unit tests on mark detection with synthetic images; a fixture set of known
 sheets; a manual fallback path when detection confidence is low.
 **Completion criteria** A full simulation reproduces the official timing and marking from
 verified configuration; low-confidence reads are flagged, never guessed silently.
-**Documentation** OMR format and limits in `docs/examination/`.
+**Documentation** OMR format and limits in `docs/examination/`; verification detail in
+[docs/verification/stage4-stage5-operational.md](docs/verification/stage4-stage5-operational.md).
 
 ---
 
 ## Stage 6 — AI assistant and provider integration
 
-**Status (2026-12-13)** Backend, migration file, tests and one page exist for this stage. The
-migration is not applied, no real provider is configured, and the browser flow is not
-verified. Stage 5 (OMR) is still not verified on a real project.
+**Status (2026-12-13)** Backend, page, migrations and tests exist for this stage.
+Migrations 7 and 8 are applied to the dedicated project; chat (explicit mock provider),
+conversations, memories, the answer-key guard and the shared rate limiter were verified
+live through the API. Still open: a live provider (no `AI_*` secret), signed-in browser
+verification at 375px/1280px, and an external storage provider (not approved).
 
 - [x] Provider interface, router, timeout, retry and fallback
 - [x] Ollama and OpenAI-compatible adapters, plus a marked local test provider
@@ -259,9 +275,10 @@ verified. Stage 5 (OMR) is still not verified on a real project.
 - [x] Migration 7: six AI tables, RLS, append-only turns, owner policies
 - [x] Unit tests for routing, retrieval, memory, safety, citations, drafts and the migration
 - [x] Documentation in `docs/ai/` and `docs/architecture/ai-providers.md`
-- [ ] Migration 7 applied to a real project
-- [ ] `/ai` verified in a browser on that project
-- [ ] External object storage provider chosen and implemented
+- [x] Migration 7 applied to a real project (migrations 7–8 applied; 37 tables, RLS on all)
+- [ ] `/ai` verified in a browser on that project (API-verified; preview sign-in blocked)
+- [ ] External object storage provider chosen and implemented (not approved; documents
+      currently use the private Supabase bucket)
 
 **Purpose** A study assistant for explanations and revision, with provider fallback.
 **Depends on** Stages 2 to 4.

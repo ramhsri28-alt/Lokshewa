@@ -102,6 +102,12 @@ export interface NewAttemptValues {
   configurationId: string;
   configurationSnapshot: Record<string, unknown>;
   timeLimitSeconds: number | null;
+  /**
+   * `started_at` must be supplied here, at insert time: the
+   * `enforce_attempt_immutability()` trigger freezes `started_at` after the
+   * first row version exists, so setting it in a later UPDATE fails with 23514.
+   */
+  startedAt: string;
 }
 
 export async function listAttemptsForUser(
@@ -144,6 +150,7 @@ export async function insertAttempt(
       configuration_id: values.configurationId,
       configuration_snapshot: values.configurationSnapshot,
       status: 'draft',
+      started_at: values.startedAt,
       time_limit_seconds: values.timeLimitSeconds,
     })
     .select(ATTEMPT_COLUMNS)

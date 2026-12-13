@@ -23,6 +23,16 @@ an optional timer, or run a full simulation only when an approved configuration 
 questions are closed until an AI provider is configured, and the answer key never reaches the
 browser before submission.
 
+Digital and printed OMR are implemented and were verified against the real dedicated Supabase
+project through the API: start, answer, submit, printed PDF generation, synthetic-scan upload,
+detection, manual correction and evaluation (including idempotent re-evaluation and cross-user
+denial). The AI Study Companion backend and `/ai` page are implemented; chat, conversations,
+memories, the open-attempt answer-key guard and the shared database rate limiter were verified
+live with the explicit local mock provider. A live AI provider, signed-in browser sessions at
+mobile/desktop sizes, and physical camera/printer checks remain pending. Details, including the
+five defects found and fixed in the verification round, are in
+[docs/verification/stage4-stage5-operational.md](docs/verification/stage4-stage5-operational.md).
+
 ## Status
 
 | Area | Status |
@@ -30,10 +40,10 @@ browser before submission.
 | Repository structure | Defined |
 | Documentation | Current |
 | Development workflow | Defined |
-| Application code | Auth, profile, preferences, examination foundation, documents, chapters, notes, question bank, practice |
-| Database schema | Twenty-six tables in five migrations (written, not applied) |
-| Supabase project | Not created. No credentials in this repository |
-| Storage bucket | Defined in migration 4. Not created, because no project exists |
+| Application code | Auth, profile, preferences, examination foundation, documents, chapters, notes, question bank, practice, digital + printed OMR, AI study companion |
+| Database schema | Thirty-seven tables in **nine applied** migrations on the dedicated project (`tgbmlffathagthldwzrq`); RLS on all 37, 95 public policies |
+| Supabase project | Created and connected; migrations 1–9 applied. Browser values are project secrets, never committed |
+| Storage bucket | Private `documents` bucket (migration 4, applied); owner-scoped paths, signed URLs after ownership checks. No external provider selected or approved — see the verification record |
 | OCR | Interface with a disabled default. No working production engine |
 | Google OAuth | Code complete, credentials not configured |
 | Tests and CI | Unit and service tests pass, lint/typecheck/build pass, `ci.yml` added |
@@ -54,6 +64,11 @@ Stage detail: [ROADMAP.md](ROADMAP.md).
   `/api/v1/notes` (create, edit, review, revision, mapping).
 - `/api/v1/questions` (bank, editor, status, duplicates, generation) and `/api/v1/practice`
   (start, save, check, submit, result).
+- `/api/v1/examination/attempts` including digital start/answers/submit/results and printed
+  `pdf`, `upload`, `corrections`, `evaluate`, `results` endpoints; the printed workspace at
+  `/practice/:attemptId/printed` (file/camera capture, review, correction, evaluate).
+- `/api/v1/ai` (status, chat, conversations, conversation summary, memories, question drafts)
+  and the signed-in `/ai` study companion page.
 - `/questions`, `/questions/new`, `/questions/:id`, `/questions/review`, `/practice`,
   `/practice/:attemptId` and `/practice/:attemptId/result`.
 - Profile and preference rows created by database triggers, protected by row-level
@@ -61,8 +76,14 @@ Stage detail: [ROADMAP.md](ROADMAP.md).
 
 ## What does not exist yet
 
-No syllabus content, no OMR, no AI assistant, no current affairs, no progress analytics and no
-notifications. AI question generation needs a provider and none is configured. No OCR engine runs in
+No syllabus content, no current affairs, no progress analytics and no
+notifications. Digital and printed OMR and the AI Study Companion exist (see the status
+table) and were verified against the real project through the API, but a live AI
+provider is not configured (no `AI_*` secret — a non-production run uses the
+labelled mock only), signed-in browser verification at 375px/1280px is still
+pending, and physical camera/printer behaviour is unverified. AI generation needs
+a provider.
+No OCR engine runs in
 production, so scanned pages stay flagged. No AI generation is configured. Paper II and
 Paper III stay empty. The interface says so instead of showing fake numbers, fake notes or
 fake scores.
@@ -108,7 +129,9 @@ Installed and used:
 - Vitest 5 for unit tests.
 - ESLint 10 with `eslint-config-next`.
 
-Planned, not installed: AI provider adapters, an OCR engine, a real job queue, native mobile.
+Planned, not installed: an OCR engine, a real job queue, native mobile. (AI provider
+adapters are implemented; a live provider needs `AI_*` secrets — see the
+verification record.)
 
 ## Branch policy
 
@@ -116,4 +139,6 @@ Planned, not installed: AI provider adapters, an OCR engine, a real job queue, n
 lands as small commits on `main` after the checks pass. See
 [DEVELOPMENT-WORKFLOW.md](DEVELOPMENT-WORKFLOW.md).
 
-There is no GitHub remote yet. Work is committed locally only.
+The GitHub remote is `github.com/ramhsri28-alt/Lokshewa` on `main`. Work lands as
+small commits on `main` after the checks pass. See
+[DEVELOPMENT-WORKFLOW.md](DEVELOPMENT-WORKFLOW.md).

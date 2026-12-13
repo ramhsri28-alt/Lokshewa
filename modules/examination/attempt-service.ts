@@ -88,6 +88,8 @@ export async function createAttempt(
     configurationId: configuration.data.id,
     configurationSnapshot: buildConfigurationSnapshot(configuration.data),
     timeLimitSeconds: timeLimitSeconds(configuration.data.durationMinutes),
+    // Set at insert: the immutability trigger freezes started_at afterwards.
+    startedAt: new Date().toISOString(),
   });
 }
 
@@ -116,9 +118,9 @@ export async function startAttempt(
   if (!canTransitionAttempt(attempt.data.status, 'in_progress')) {
     return fail('conflict', `An attempt in state "${attempt.data.status}" cannot start.`);
   }
+  // startedAt is set at insert (see insertAttempt); the trigger forbids changing it.
   return updateAttempt(client, userId, attemptId, {
     status: 'in_progress',
-    startedAt: attempt.data.startedAt ?? new Date().toISOString(),
   });
 }
 

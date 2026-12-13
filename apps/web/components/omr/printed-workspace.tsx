@@ -151,8 +151,14 @@ export function PrintedWorkspace({ initial, attemptId }: { initial: PrintedOverv
             className="mt-1 block w-full text-sm"
             type="file"
             accept="image/png,image/jpeg,image/webp"
+            capture="environment"
             onChange={(event) => setFile(event.target.files?.[0] ?? null)}
           />
+          <span className="mt-1 block text-xs text-slate-500">
+            On a phone this opens the camera to photograph the sheet; on a computer it
+            chooses an existing scan file. If no camera is available, use the file option
+            instead — the scan is read the same way either way.
+          </span>
         </label>
         <label className="block text-sm font-medium text-slate-900">
           Page number on this sheet
@@ -202,7 +208,7 @@ export function PrintedWorkspace({ initial, attemptId }: { initial: PrintedOverv
                       {row.detectedOption !== null ? <option value="__accept">Keep machine read (option {row.detectedOption})</option> : null}
                       <option value="__none">Mark unanswered</option>
                       <option value="__invalidate">Invalidate this question</option>
-                      {[1, 2, 3, 4, 5, 6].map((option) => (
+                      {Array.from({ length: row.optionCount }, (_, index) => index + 1).map((option) => (
                         <option key={option} value={String(option)}>Set to option {option}</option>
                       ))}
                     </select>

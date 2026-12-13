@@ -1,9 +1,15 @@
 # AI study companion
 
-**State** Stage 5 backend and one page are implemented and tested locally. The database
-migration is written but **not applied**: no new Supabase project is connected to this
-repository. Nothing here is verified against a real cognitive provider, a live database or a
-browser session.
+**State** Stage 5 backend and one page are implemented and tested locally, and the
+workflow has now been exercised against the real dedicated Supabase project
+(`tgbmlffathagthldwzrq`): migrations 7 and 8 are applied, the shared rate limiter is
+verified live, and chat/conversation/memory CRUD plus the open-attempt answer-key
+guard were checked through the real API with the explicit local mock provider.
+Nothing is verified against a real cognitive provider (no `AI_*` secret is
+configured — see "Blocked" in
+[../verification/stage4-stage5-operational.md](../verification/stage4-stage5-operational.md)),
+or in a signed-in browser session (the Freebuff preview cannot complete
+sign-in; see that file).
 
 ## What works
 
@@ -24,18 +30,20 @@ browser session.
 | API | `apps/web/app/api/v1/ai/` | chat, conversations, summaries, memories, status, drafts |
 | Page | `apps/web/app/ai/page.tsx` | Chat, sources, document focus, memory list, memory edit, conversation delete |
 
-## What needs a database first
+## Database state
 
-Run `supabase/migrations/20261216000000_create_ai_study_companion.sql` once on the new
-Lokshewa project, after the six earlier migrations, then
-`supabase/migrations/20261217000000_create_ai_rate_limits.sql`. They add six AI tables
-plus one private rate-limit table:
+Migrations `20261216000000_create_ai_study_companion.sql` and
+`20261217000000_create_ai_rate_limits.sql` are applied to the dedicated project,
+creating six AI tables plus one private rate-limit table:
 
 `ai_conversations`, `ai_messages`, `ai_message_citations`, `ai_memories`,
 `ai_generated_questions`, `ai_content_chunks`, and `ai_rate_limits`.
 
-Then the expected structure is 37 tables with row-level security and 95 policies in `public`
+The applied schema is 37 tables with row-level security and 95 policies in `public`
 (`ai_rate_limits` and `question_version_keys` have no policy by design).
+Live checks confirmed per-user profile isolation, the shared rate limiter
+(2 allowed, 3rd blocked, per-user counters, spoofed user id refused), and that
+unauthenticated REST access is denied.
 
 Nothing else is pending in the database. No vector extension is needed: retrieval uses
 keyword scoring, and an optional JSON embedding column is ready for a later upgrade.
@@ -110,11 +118,12 @@ ownership and the SQL shape. They use an in-memory database and a fake provider.
 
 ## Still open
 
-- Apply the migration to the real project.
-- Test the page against the real project.
-- Choose and implement an external storage provider (recommended: Cloudflare R2, not yet
-  approved). See [../architecture/object-storage.md](../architecture/object-storage.md).
-- Confirm the paged UI in a browser once a project and an account exist.
+- Configure a real provider (`AI_*` variables in Freebuff Project Secrets) and verify
+  it live. Until then a non-production run uses the labelled mock provider only, and
+  production refuses the mock and returns `provider_not_configured` (503).
+- Verify the signed-in `/ai` page in a normal browser at 375px and 1280px. The
+  Freebuff preview blocks sign-in submission (`Invalid Server Actions request`,
+  forwarded-host mismatch), so this remains unverified; the API paths are verified.
+- Choose and implement an external storage provider. Cloudflare R2 has **not** been
+  approved and was not introduced. See [../architecture/object-storage.md](../architecture/object-storage.md).
 - Optional: an embedding provider and a vector index.
-- The shared database rate-limit store (Stage 5.2) needs migration 8 and a real-project
-  check. Locally it is tested with fakes and on a local PostgreSQL engine only.

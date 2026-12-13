@@ -32,7 +32,9 @@ const securityHeaders = [
   { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
   {
     key: 'Permissions-Policy',
-    value: 'camera=(), microphone=(), geolocation=(), payment=()',
+    // camera=(self) allows only this origin to open the camera (printed-OMR
+    // scan capture). Microphone, geolocation and payment stay denied.
+    value: 'camera=(self), microphone=(), geolocation=(), payment=()',
   },
 ];
 
