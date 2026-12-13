@@ -1,6 +1,6 @@
 # supabase
 
-**State** Six migrations and thirty tables exist as SQL. No project is linked and no
+**State** Seven migrations and thirty-six tables exist as SQL. No project is linked and no
 credential is stored here.
 
 | Folder | Holds | State |

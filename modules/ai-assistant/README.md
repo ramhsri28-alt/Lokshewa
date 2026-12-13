@@ -1,31 +1,43 @@
 # ai-assistant (shared)
 
-**State** Empty. Planned for Stage 6.
+**State** Implemented in Stage 5 as a backend module with tests. One page uses it at `/ai`.
 
 ## Responsibility
 
-The study assistant's behaviour: prompt templates, memory use, answer formatting and the
-safety limits.
+The study companion's behaviour: retrieval, prompt assembly, memory, examination safety and
+the answer pipeline. It never talks to a vendor; it calls `services/ai/router.ts`.
 
-## Planned inputs
+## Files
 
-- A user request: explain, quiz me, summarise.
-- Context: notes, a question, a topic.
-- A provider from `services/ai`.
+| File | Purpose |
+|---|---|
+| `retrieval.ts` | Read the user's own pages, notes, approved questions, submitted results and memory. Keyword score, duplicate removal, honest notes. |
+| `prompts.ts` | System rules and the prompt for one turn. |
+| `untrusted-content.ts` | Quote uploaded text and remove instruction-like lines from it. |
+| `exam-safety.ts` | Active-attempt states, answer-key refusal, page-reference check, value redaction. |
+| `memory-service.ts` | Durable memory: dedupe, update, delete, retrieval, conversation summary. |
+| `chat-service.ts` | One answered turn: guard, conversation, retrieval, memory, provider, citations. |
+| `draft-questions.ts` | Draft practice questions from the user's sources. Stored as drafts only. |
 
-## Planned outputs
+## Rules kept in code
 
-- An answer or a stream of chunks, with a normalised error kind.
-- Memory entries the user can inspect and reset.
-- A quota-aware message when a provider is exhausted.
+- Never state an official exam fact. Point to a source.
+- Never invent a page number. A page is cited only when the page row was read.
+- Never send another user's content to a provider. Every query filters on the user.
+- Never reveal an answer key while an attempt is open. The request is refused before the
+  provider is called.
+- Never write an examination result, a score or a configuration.
+- Never store every message as memory. A caller must ask, and a duplicate updates one row.
+- An AI-derived memory is `verified: false` until the user confirms it.
+- A generated question never enters `public.questions`.
 
-## Must not do
+## Memory categories
 
-- Talk to a vendor. Use the `services/ai` interface.
-- State an official exam fact. Point to a source instead.
-- Send another user's content to a provider.
-- Hide a provider fallback or a quota failure.
+`conversation_summary`, `learning_preference`, `learning_progress`, `weak_topic`,
+`recurring_mistake`, `revision_history`. Each row has an owner, a category, content, an
+optional source reference, timestamps and a status. The user can edit or delete every row.
 
-## Memory rule
+## Tests
 
-Personal memory is per user, visible, and resettable. It never holds secrets.
+`tests/unit/ai/` covers routing, retrieval, memory, examination safety, untrusted text,
+citations, drafts and storage ownership. All use a fake database and a fake provider.

@@ -1,56 +1,86 @@
 # AI Provider Integration
 
-## Interface (to be written in Stage 6)
+**State** Stage 5 backend is implemented: one provider interface, a router, two real
+adapters (Ollama and any OpenAI-compatible server) and a deterministic mock provider. No
+provider is configured by default, so nothing is simulated in production.
 
-Every adapter implements the same small surface:
+## Interface
+
+`services/ai/provider.ts`
 
 ```
 interface AiProvider {
-  id: string
-  supports(feature): boolean      // text, vision, realtime-voice
-  generate(request): Promise<Result>
-  stream?(request): AsyncIterable<Chunk>
+  id: 'mock' | 'ollama' | 'openai_compatible'
+  isMock: boolean
+  isConfigured(): boolean
+  generate(request): Promise<ApiResult<AiGeneratedText>>
 }
 ```
 
-`Result` is a normalised shape: text, usage, provider id, finish reason, error kind.
-Modules never see a vendor payload.
+`AiGeneratedText` is normalised: text, provider, model, usage, finish reason, `isMock`.
+A vendor error becomes an `AiProviderError` with a kind: `timeout`, `rate_limit`, `quota`,
+`auth`, `bad_request`, `network`, `unknown`. A vendor body never reaches a caller.
+
+## Router
+
+`services/ai/router.ts`
+
+1. A caller names a capability, not a provider.
+2. The router takes the first configured provider, then the fallbacks.
+3. It applies a timeout (`AI_TIMEOUT_MS`, default 20 s) and retries a timeout, a dropped
+   connection or a rate limit (`AI_REQUEST_RETRIES`, default 1). A mock provider is never
+   retried.
+4. It moves to the next provider on a permanent failure and reports `fallbackUsed`.
+5. It applies a per-user fixed-window limit (`AI_REQUESTS_PER_MINUTE`, default 10). This is
+   best effort in one server process, not a security control.
+6. It logs one event per attempt: provider, model, attempt number, outcome, error kind and
+   duration. It never logs a prompt, an answer or a key.
+
+The app keeps one router per server process (`getSharedAiRouter()`), so the rate limit is
+shared across requests. Tests build their own router.
+
+## Configuration
+
+All server side. No key is ever read in browser code.
+
+| Variable | Meaning |
+|---|---|
+| `AI_PROVIDER` | `none`, `mock`, `ollama` or `openai_compatible`. Unset means the mock in development and off in production. |
+| `AI_PROVIDER_FALLBACKS` | Comma-separated provider names, tried after the primary. |
+| `AI_ALLOW_MOCK` | `true` allows the mock provider in production for a deliberate local test. |
+| `AI_OLLAMA_URL`, `AI_OLLAMA_MODEL` | Self-hosted Ollama endpoint and model. |
+| `AI_OLLAMA_API_KEY` | Optional, for an Ollama behind an authenticating proxy. |
+| `AI_OPENAI_BASE_URL`, `AI_OPENAI_API_KEY`, `AI_OPENAI_MODEL` | Any `/chat/completions` server. |
+| `AI_TIMEOUT_MS` | Per-attempt timeout. |
+| `AI_MAX_OUTPUT_TOKENS` | Output ceiling per answer. |
+| `AI_CONTEXT_MAX_CHARS` | Retrieved source text ceiling. |
+| `AI_REQUEST_RETRIES` | Retries per provider on a transient failure. |
+| `AI_REQUESTS_PER_MINUTE` | Per-user request limit in one process. |
+
+## Free-first rules
+
+- No mandatory paid dependency.
+- Ollama is supported, and its base URL is configurable, because a laptop instance is **not**
+  reachable from a deployed website. A tunnel or a reachable server address is required.
+- Any OpenAI-compatible server is supported, so a self-hosted llama.cpp, vLLM or LocalAI
+  instance works, and so does a free-tier hosted endpoint that permits this use.
+- With nothing configured, development uses the mock provider and every answer says
+  `[TEST PROVIDER]`. Production stays off.
 
 ## Adapters
 
-```
-services/ai/
-├── README.md          the interface and the routing rules
-├── router.ts          pick a provider, apply fallback (Stage 6)
-└── providers/
-    ├── gemini.ts      real-time voice and text
-    ├── openrouter.ts  wide model choice
-    ├── nvidia-nim.ts  hosted models
-    └── groq.ts        fast inference
-```
+| File | Provider | Notes |
+|---|---|---|
+| `services/ai/providers/mock.ts` | Local test | Deterministic. Marked `isMock`. Refused in production unless allowed. |
+| `services/ai/providers/ollama.ts` | Ollama | `/api/chat`, no key needed by default. |
+| `services/ai/providers/openai-compatible.ts` | Any compatible server | `/chat/completions` with a bearer key. |
 
-Files are created in Stage 6. The folder exists now so the place is reserved.
+## Content rules
 
-## Routing rules
-
-1. A request names a **capability**, not a provider.
-2. The router picks the first allowed provider from configuration.
-3. On quota, rate limit or timeout, the router tries the next provider.
-4. Every fallback is logged and shown to the user as a degraded mode, never hidden.
-5. Voice is Gemini-first. If it fails, the assistant says voice is unavailable; it does
-   not silently switch to text mid-session.
-
-## Rules
-
-- Keys come from environment variables. No key in code, tests or commits.
-- A test uses a fake adapter. No live call in a test.
-- Prompts live next to the module that needs them (`modules/ai-assistant`), not in the adapter.
-- The adapter does not decide study policy.
-- Free-tier quotas are documented in [../deployment/free-tier.md](../deployment/free-tier.md)
-  and must be checked when a provider is added.
-
-## Content limits
-
-- AI output is never treated as an official examination fact.
-- Generated questions are saved as `draft` and need validation before practice.
-- The user can reset the personal AI memory at any time.
+- AI output is never an official examination fact.
+- A generated question goes to `ai_generated_questions` as a draft, never to `questions`.
+- An answer key is not discussed while an attempt is open.
+- Uploaded text is untrusted data and is quoted, with instruction-like lines removed.
+- A page number is cited only when the app retrieved that page. A dropped reference is shown
+  to the user as a warning.
+- The user can inspect and delete every memory row.

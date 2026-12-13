@@ -1,10 +1,10 @@
 # Database
 
-**State** Six migrations and thirty tables exist as SQL, plus one private storage
+**State** Seven migrations and thirty-six tables exist as SQL, plus one private storage
 bucket. Nothing is applied automatically and no remote project is linked from this
 repository. The examination tables are empty of syllabus content and configuration values,
-the document tables are empty until a user uploads a file, and the question tables are empty
-until the owner writes a question.
+the document tables are empty until a user uploads a file, the question tables are empty
+until the owner writes a question, and the AI tables are empty until a user asks a question.
 
 ## Tables now
 
@@ -40,6 +40,12 @@ until the owner writes a question.
 | `public.examination_omr_scans` | `id`, `user_id`, `sheet_id`, `page_number`, `storage_path`, `original_filename`, `mime_type`, `byte_size`, `checksum`, `status`, error fields, image size, `quality`, `detected_markers` | One scanned page |
 | `public.examination_omr_detections` | `id`, `scan_id`, `question_reference`, `question_position`, `page_number`, `detected_options`, `detected_option`, `confidence`, `status`, `reason`, `fill_ratios` | Machine reading of one scan |
 | `public.examination_omr_corrections` | `id`, `scan_id`, `question_reference`, `question_position`, `previous_option`, `corrected_option`, `action`, `note`, `source` | Append-only manual corrections |
+| `public.ai_conversations` | `id`, `user_id`, `title`, `status`, `provider`, `model`, `last_message_at`, timestamps | One row per AI conversation |
+| `public.ai_messages` | `id`, `conversation_id`, `user_id`, `role`, `content`, `provider`, `model`, `is_mock`, `finish_reason`, `error_kind`, token counts, `created_at` | Append-only chat turns |
+| `public.ai_message_citations` | `id`, `message_id`, `source_type`, `document_id`, `page_number`, `note_id`, `question_id`, `memory_id`, `excerpt`, `verified` | Source reference of one answer |
+| `public.ai_memories` | `id`, `user_id`, `category`, `content`, `content_key`, `confidence`, `verified`, `status`, `source_reference`, `source_document_id`, `last_confirmed_at`, timestamps | Inspectable AI memory |
+| `public.ai_generated_questions` | `id`, `user_id`, `document_id`, `page_numbers`, `stem`, `options`, `correct_positions`, `explanation`, `status`, `origin`, `provider`, `model`, timestamps | Draft question. Never an official question |
+| `public.ai_content_chunks` | `id`, `user_id`, `source_type`, `source_id`, `document_id`, `page_number`, `chunk_index`, `content`, `content_hash`, nullable `embedding` (jsonb), `embedding_model`, `embedding_dimensions` | Optional retrieval index |
 
 Storage: a private bucket `documents` with a 20 MB object limit, reached only through
 `services/storage` and owner-scoped bucket policies.
@@ -79,6 +85,11 @@ profile makes a preferences row.
   column default that could pass for an official rule.
 - OMR sheets, scans, detections and corrections allow the authenticated owner only. Detections
   and corrections inherit ownership from their scan. `anon` has no access.
+- AI conversations, memories, generated questions and content chunks allow the authenticated
+  owner only. Messages and citations inherit ownership from their conversation. A message has
+  no update grant and no update policy: a stored turn is append-only. An active memory is
+  unique per user, category and normalised text. `ai_generated_questions.origin` is fixed to
+  `ai_generated`, and no AI row is ever inserted into `questions`.
 
 Details: [../documents/README.md](../documents/README.md),
 [../examination/domain-model.md](../examination/domain-model.md),
@@ -100,7 +111,6 @@ Procedure: [../setup/migrations.md](../setup/migrations.md).
 
 | Stage | Tables |
 |---|---|
-| 5 | `ai_conversations`, `ai_messages`, `ai_memory_entries` |
 | 6 | `affairs_items`, `affairs_sources`, `affairs_tags` |
 | 7 | `topic_stats`, `revision_queue` |
 | 8 | `notification_prefs`, `job_runs` |

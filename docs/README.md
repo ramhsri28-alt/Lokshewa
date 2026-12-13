@@ -3,7 +3,7 @@
 | Folder | Holds |
 |---|---|
 | [setup/](setup/) | Run it: install, environment variables, Supabase, Google OAuth, migrations, backups |
-| [architecture/](architecture/) | Layer rules, dependency direction, AI provider design, ADRs |
+| [architecture/](architecture/) | Layer rules, dependency direction, AI provider design, object storage, ADRs |
 | [database/](database/) | Current tables, schema plan, conventions, migration policy |
 | [api/](api/) | Implemented endpoints, contract conventions |
 | [security/](security/) | What is implemented, known gaps, secrets policy |
@@ -11,6 +11,7 @@
 | [examination/](examination/) | Paper separation, Paper II and Paper III placeholders, source policy |
 | [documents/](documents/) | Upload, extraction, OCR limits, chunking, chapters, notes, traceability, retention |
 | [questions/](questions/) | Question bank, versions, sources, AI validation, practice modes, scoring, key protection |
+| [ai/](ai/) | AI study companion: provider rules, retrieval, memory, examination safety, pending database work |
 
 Start here to run the project: [setup/local-development.md](setup/local-development.md).
 

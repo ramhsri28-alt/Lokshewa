@@ -1,44 +1,34 @@
 # services/ai
 
-**State** The study-generation interface exists (`generation-provider.ts`); no adapter does
-real work. Provider adapters belong to Stage 6. With no configuration, generation returns
-`provider_not_configured` and produces nothing.
+**State** Implemented in Stage 5. One provider interface, a router, two real adapters and a
+deterministic mock provider. Notes generation still uses `generation-provider.ts` and stays
+unconfigured until an adapter is written for it.
 
 ## Responsibility
 
-One interface for AI, plus a router and adapters. See
-[docs/architecture/ai-providers.md](../../docs/architecture/ai-providers.md).
+The only place that talks to an AI provider. Modules call the router; they never see a
+vendor payload, a key or a vendor error body.
 
-## Planned surface
+## Files
 
-```
-interface AiProvider {
-  id: string
-  supports(feature): boolean        // text, vision, realtime-voice
-  generate(request): Promise<Result>
-  stream?(request): AsyncIterable<Chunk>
-}
-```
-
-`Result` is normalised: text, usage, provider id, finish reason, error kind.
-`errorKind` is one of `quota`, `rate_limit`, `timeout`, `auth`, `bad_request`, `unknown`.
-
-## Routing
-
-1. A caller names a capability, not a provider.
-2. The router takes the first allowed provider from configuration.
-3. On `quota`, `rate_limit` or `timeout`, it tries the next one.
-4. It reports the provider used and any fallback to the caller.
-5. It applies a per-user rate limit and returns `quota` with a clear message.
+| File | Purpose |
+|---|---|
+| `provider.ts` | `AiProvider`, `AiGenerateRequest`, `AiProviderError`, kind mapping. |
+| `config.ts` | Reads the server environment, validates it, describes it without a key. |
+| `router.ts` | Timeout, retry, fallback, per-user rate limit, safe logging. |
+| `providers/mock.ts` | Deterministic local test provider, marked `isMock`. |
+| `providers/ollama.ts` | Self-hosted Ollama adapter. |
+| `providers/openai-compatible.ts` | Any `/chat/completions` server. |
+| `generation-provider.ts` | Stage 2 note-generation interface. Unchanged. |
 
 ## Rules
 
-- No key in code or tests. Keys come from environment variables.
-- No module imports a provider file. Modules import this interface only.
-- Voice is Gemini-first. A voice failure is reported, not silently downgraded.
-- A test uses a fake adapter.
+- No key in code, tests or logs. Keys come from server environment variables.
+- No module imports a provider file. Modules import `router.ts` only.
+- A mock answer is always labelled a test answer and is refused in production unless
+  `AI_ALLOW_MOCK=true` is set on purpose.
+- Every error is normalised to an `AiErrorKind`. A vendor body is never copied.
+- A test uses a fake adapter. No live call in a test.
 
-## Adapters
-
-See [providers/](providers/). One file per provider, created only when that provider is
-actually configured.
+Providers: [providers/](providers/). Configuration and comparison:
+[docs/architecture/ai-providers.md](../../docs/architecture/ai-providers.md).

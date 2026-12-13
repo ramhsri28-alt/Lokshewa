@@ -80,7 +80,7 @@ where schemaname = 'storage' and tablename = 'objects'
 order by policyname;
 ```
 
-Expected: `relrowsecurity = true` on all thirty tables, 73 policies in `public` and 3 on
+Expected: `relrowsecurity = true` on all thirty-six tables, 95 policies in `public` and 3 on
 `storage.objects`, and three paper rows where `paper-2` and `paper-3` have the status
 `reserved`. The `documents` bucket exists with `public = false` and a 20 MB limit. No row is
 expected in `syllabus_versions`, `examination_configurations`, `documents`, `document_pages`,
@@ -105,7 +105,7 @@ order by table_name, grantee;
 
 ## Validate the OMR migration on a disposable database
 
-`scripts/validate-omr-postgres.mjs` runs all six migrations against a real PostgreSQL 17
+`scripts/validate-omr-postgres.mjs` runs the six examination migrations against a real PostgreSQL 17
 engine (PGlite, in memory) with two test identities, and checks the OMR grants, policies,
 append-only behaviour, and cross-user isolation. It never touches a network database.
 

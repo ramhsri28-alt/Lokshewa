@@ -62,7 +62,7 @@ Notes:
 - No extra extension is needed. `gen_random_uuid()` is built in to PostgreSQL 13 and newer.
 - The `auth` and `storage` schemas exist in every project. Migration 4 uses them.
 
-## 3. Apply the six migrations
+## 3. Apply the seven migrations
 
 There is no Supabase CLI config and no linked project in this repository.
 Apply each file by hand in **SQL Editor**, in name order, one file at a time:
@@ -73,6 +73,7 @@ Apply each file by hand in **SQL Editor**, in name order, one file at a time:
 4. `supabase/migrations/20261213000000_create_document_library.sql`
 5. `supabase/migrations/20261214000000_create_question_bank.sql`
 6. `supabase/migrations/20261215000000_create_omr_examination_tables.sql`
+7. `supabase/migrations/20261216000000_create_ai_study_companion.sql`
 
 Each file must end with "Success. No rows returned". A red error means stop.
 Do not run a file a second time: `create policy` fails on a policy that already exists.
@@ -85,13 +86,13 @@ Rules and the full check list: [migrations.md](migrations.md).
 Run in **SQL Editor**:
 
 ```sql
--- 30 tables with row-level security on.
+-- 36 tables with row-level security on.
 select count(*) as tables, count(*) filter (where relrowsecurity) as with_rls
 from pg_class c
 join pg_namespace n on n.oid = c.relnamespace
 where n.nspname = 'public' and c.relkind = 'r';
 
--- 73 per-action policies in public, 3 on the storage bucket.
+-- 95 per-action policies in public, 3 on the storage bucket.
 select schemaname, count(*) from pg_policies
 group by schemaname order by schemaname;
 
@@ -109,6 +110,15 @@ select
   (select count(*) from public.examination_attempts) as attempts,
   (select count(*) from public.examination_omr_sheets) as omr_sheets;
 
+-- AI chat turns are append-only: this must return no UPDATE row for ai_messages.
+select table_name, grantee, privilege_type
+from information_schema.table_privileges
+where table_schema = 'public'
+  and table_name in ('ai_conversations', 'ai_messages', 'ai_message_citations',
+                     'ai_memories', 'ai_generated_questions', 'ai_content_chunks')
+  and grantee = 'anon'
+order by table_name;
+
 -- No OMR table may grant an edit or a delete to a client role.
 select table_name, grantee, privilege_type
 from information_schema.table_privileges
@@ -119,8 +129,8 @@ order by table_name, grantee;
 
 Expected:
 
-- `tables = 30` and `with_rls = 30`.
-- `public` has 73 policies, `storage` has 3.
+- `tables = 36` and `with_rls = 36`.
+- `public` has 95 policies, `storage` has 3.
 - `paper-1` has the status `draft`; `paper-2` and `paper-3` have the status `reserved`.
 - The `documents` bucket is not public and has a 20 MB object limit.
 - Every content count is 0.

@@ -247,6 +247,22 @@ verified configuration; low-confidence reads are flagged, never guessed silently
 
 ## Stage 6 — AI assistant and provider integration
 
+**Status (2026-12-13)** Backend, migration file, tests and one page exist for this stage. The
+migration is not applied, no real provider is configured, and the browser flow is not
+verified. Stage 5 (OMR) is still not verified on a real project.
+
+- [x] Provider interface, router, timeout, retry and fallback
+- [x] Ollama and OpenAI-compatible adapters, plus a marked local test provider
+- [x] Retrieval over uploaded pages, notes, approved questions, submitted results and memory
+- [x] Hybrid memory with categories, dedupe, user edit and user delete
+- [x] Examination safety: open-attempt answer-key refusal, submitted-only results, page check
+- [x] Migration 7: six AI tables, RLS, append-only turns, owner policies
+- [x] Unit tests for routing, retrieval, memory, safety, citations, drafts and the migration
+- [x] Documentation in `docs/ai/` and `docs/architecture/ai-providers.md`
+- [ ] Migration 7 applied to a real project
+- [ ] `/ai` verified in a browser on that project
+- [ ] External object storage provider chosen and implemented
+
 **Purpose** A study assistant for explanations and revision, with provider fallback.
 **Depends on** Stages 2 to 4.
 **Planned modules** `modules/ai-assistant`, `services/ai`, `services/ai/providers`.

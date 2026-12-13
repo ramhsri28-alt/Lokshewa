@@ -1,6 +1,6 @@
 # supabase/migrations
 
-**State** Six files. They build the whole schema from an empty database.
+**State** Seven files. They build the whole schema from an empty database.
 
 ## Naming
 
@@ -19,6 +19,7 @@ The timestamp prefix sorts. Two people never pick the same name by accident.
 4. `20261213000000_create_document_library.sql`
 5. `20261214000000_create_question_bank.sql`
 6. `20261215000000_create_omr_examination_tables.sql`
+7. `20261216000000_create_ai_study_companion.sql`
 
 ## Rules
 

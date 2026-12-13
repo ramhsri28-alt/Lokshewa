@@ -62,6 +62,10 @@ export function statusForError(code: ApiErrorCode): number {
       return 503;
     case 'provider_not_configured':
       return 503;
+    case 'provider_unavailable':
+      return 503;
+    case 'ai_timeout':
+      return 504;
     default:
       return 500;
   }

@@ -9,7 +9,7 @@ Do not apply these steps to a production database.
 This guide prepares one small paper so you can test Digital OMR and Printed OMR in a real browser.
 All values below are test values. They are not official examination rules.
 
-Every SQL block below was run against a real PostgreSQL 17 engine with the six migrations
+Every SQL block below was run against a real PostgreSQL 17 engine with the six examination migrations
 applied. The cleanup order in step 7 matters: read the note there before you delete.
 
 ## 1. Required values

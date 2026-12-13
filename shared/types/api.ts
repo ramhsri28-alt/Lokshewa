@@ -16,6 +16,8 @@ export type ApiErrorCode =
   | 'invalid_credentials'
   | 'email_not_confirmed'
   | 'provider_not_configured'
+  | 'provider_unavailable'
+  | 'ai_timeout'
   | 'rate_limited'
   | 'config_error'
   | 'server_error';
