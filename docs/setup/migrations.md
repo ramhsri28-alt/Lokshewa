@@ -2,6 +2,10 @@
 
 Migrations are forward-only SQL files in `supabase/migrations`.
 
+Apply them only to a new, empty project made for this application. Procedure:
+[supabase-setup.md](supabase-setup.md). Never apply them to a project that another
+application uses, such as `erslwtzhdvvtpwjivqny`.
+
 ## Naming and order
 
 ```
@@ -31,9 +35,22 @@ source, tag or review row is inserted. OMR results and AI memory belong to later
 
 ## How to apply
 
-There is no linked Supabase CLI project and no automatic migration in Stage 1. Apply by
-hand:
+There is no linked Supabase CLI project and no automatic migration. Apply by hand:
 
+0. Prove the project is empty. Both queries must return no rows:
+
+   ```sql
+   select table_name from information_schema.tables
+   where table_schema = 'public' order by table_name;
+
+   select proname from pg_proc p
+   join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' order by proname;
+   ```
+
+   A row means the project holds another application's objects. Stop and create a new
+   project. Migration 1 uses `create or replace function public.set_updated_at()`, so on a
+   used project it would replace that project's own function.
 1. Open the SQL Editor in the Supabase dashboard.
 2. Paste one file at a time, in name order, and run it.
 3. Record the date and the applied file names where you keep your notes.
@@ -63,8 +80,8 @@ where schemaname = 'storage' and tablename = 'objects'
 order by policyname;
 ```
 
-Expected: `relrowsecurity = true` on all thirty tables, at least fifty-eight policies across
-`public` and `storage`, and three paper rows where `paper-2` and `paper-3` have the status
+Expected: `relrowsecurity = true` on all thirty tables, 73 policies in `public` and 3 on
+`storage.objects`, and three paper rows where `paper-2` and `paper-3` have the status
 `reserved`. The `documents` bucket exists with `public = false` and a 20 MB limit. No row is
 expected in `syllabus_versions`, `examination_configurations`, `documents`, `document_pages`,
 `study_notes`, `questions` or `question_version_keys`.
@@ -132,6 +149,21 @@ project restricts `storage.objects`, apply the three bucket policies by hand.
 7. **Never apply a migration to a project you do not own**, and never from CI. CI only
    checks that the files are well formed.
 
+## The `public.set_updated_at()` function
+
+Migration 1 creates `public.set_updated_at()`, and every later migration calls it from its
+triggers. Review result (2026-12-13):
+
+- A new, empty project has no function with that name, so nothing is replaced and no
+  change to any migration is needed.
+- The function name is generic. On a project that another application uses, migration 1
+  would replace that application's function of the same name, because it uses
+  `create or replace`. That is a reason to keep one project per application, not a reason
+  to rename the function.
+- Renaming it would touch six applied migrations and add no safety for this project.
+- Do not use the other project to test these migrations. Use the pre-flight query in
+  "How to apply": it shows any existing function before you start.
+
 ## Why the triggers use security definer
 
 `handle_new_user()` runs on an insert into `auth.users`, a table the app cannot write
@@ -146,12 +178,21 @@ directly. The function must be able to insert into `public.profiles`. It is mark
 `handle_new_profile_preferences()` follows the same pattern and creates the
 `user_preferences` row for each profile.
 
+## Delete a user's rows
+
+`delete from auth.users` cascades to that user's profile, preferences, attempts,
+documents, notes, questions and OMR sheets and scans.
+
+A submitted attempt cannot lose its answers by a direct delete of
+`examination_attempt_questions`: a trigger raises "Answers cannot change after submission."
+Delete the attempt row instead. Its answers, practice results, OMR sheet, scans,
+detections and corrections go with it.
+
 ## Reset a local database
 
 There is no local Supabase stack. To start again on a free project:
 
-1. Create a second project, or delete the rows you made (`delete from auth.users` cascades
-   to the profile, preferences, attempts, documents and notes of that user).
-2. Apply every file in name order.
+1. Create a new, empty project and repeat the setup steps, or
+2. delete the rows you made, in the order above, and keep the schema.
 
 Do not drop the `auth` schema.

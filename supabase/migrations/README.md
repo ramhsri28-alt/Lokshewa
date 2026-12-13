@@ -1,6 +1,6 @@
 # supabase/migrations
 
-**State** Empty. First file in Stage 1.
+**State** Six files. They build the whole schema from an empty database.
 
 ## Naming
 
@@ -10,6 +10,15 @@ YYYYMMDDHHMMSS_short_description.sql
 ```
 
 The timestamp prefix sorts. Two people never pick the same name by accident.
+
+## Order
+
+1. `20261211000000_create_profiles.sql`
+2. `20261211000100_create_user_preferences.sql`
+3. `20261212000000_create_examination_foundation.sql`
+4. `20261213000000_create_document_library.sql`
+5. `20261214000000_create_question_bank.sql`
+6. `20261215000000_create_omr_examination_tables.sql`
 
 ## Rules
 
@@ -22,3 +31,5 @@ The timestamp prefix sorts. Two people never pick the same name by accident.
 5. Local rebuild from an empty database must succeed using these files in order.
 6. Record the change in `docs/database/README.md`.
 7. No secret, key or personal data in a migration.
+8. Apply only to a new, empty project of this application. Never to a project that already
+   holds another application's tables, for example `erslwtzhdvvtpwjivqny`.

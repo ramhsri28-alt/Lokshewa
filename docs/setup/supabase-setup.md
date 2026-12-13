@@ -1,103 +1,189 @@
-# Supabase Setup
+# Supabase Setup on a New Empty Project
 
-Stage 1 needs one free Supabase project: Postgres, Auth and row-level security.
-Storage, edge functions and backups are not used yet.
+This page prepares one new, empty Supabase project for Lokshewa Desk.
+Follow the steps in order. Every check below is a read-only query.
+
+## 0. Which project you may use
+
+Use a new project that you create for Lokshewa Desk alone.
+
+**Never point this repository at the project `erslwtzhdvvtpwjivqny`.**
+That project belongs to another application. It holds other tables and other data.
+The migrations in this repository would add tables to the same `public` schema and could
+also replace that project's `public.set_updated_at()` function.
+
+Rules:
+
+- One application, one Supabase project.
+- Do not reuse a project that has any other table in `public`.
+- Do not copy the URL or the key of another project into `apps/web/.env.local`.
+- No project reference and no credential is stored in this repository.
+
+Before you apply anything, prove the project is empty. Open **SQL Editor** and run:
+
+```sql
+select table_name from information_schema.tables
+where table_schema = 'public'
+order by table_name;
+
+select proname from pg_proc p
+join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public'
+order by proname;
+```
+
+Expected result: both queries return no rows.
+If a query returns rows, stop. Create a new project instead.
 
 ## 1. Create the project
 
 1. Sign in at <https://supabase.com> and create a project on the **Free** plan.
-2. Choose a region near Nepal (Singapore or Mumbai) for lower latency.
+2. Choose a region near Nepal (Singapore or Mumbai).
 3. Save the database password in your own password manager. The app does not need it.
 
-Nothing in this repository creates the project. No credentials are committed.
+## 2. Project settings in the dashboard
 
-## 2. Copy the API values
-
-Supabase dashboard → **Project Settings → API** (or the **Connect** dialog):
-
-| Dashboard value | Environment variable | Visibility |
+| Where | Setting | Value for local work |
 |---|---|---|
-| Project URL | `NEXT_PUBLIC_SUPABASE_URL` | Public |
-| Publishable key (`sb_publishable_...`) | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Public |
+| Project Settings → API | Project URL | Copy it for `NEXT_PUBLIC_SUPABASE_URL` |
+| Project Settings → API | Publishable key (`sb_publishable_...`) | Copy it for `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
+| Authentication → URL Configuration | Site URL | `http://localhost:3000` |
+| Authentication → URL Configuration | Redirect URLs | `http://localhost:3000/auth/callback` |
+| Authentication → Providers → Email | Email provider | On |
+| Authentication → Providers → Email | Confirm email | Off for this test project |
+| Authentication → Providers → Email | Minimum password length | 8 or more |
+| Authentication → Providers → Google | Google | Off. See [google-oauth.md](google-oauth.md) when you need it |
 
-Older projects show an `anon` key instead of a publishable key. Either works in the same
-place. The key is safe in the browser because row-level security limits every row.
+Notes:
 
-**Never** put these in the app:
+- The app needs no `service_role` key, no secret key and no database password.
+  There is no admin client, so nothing can bypass row-level security.
+- The publishable key is safe in the browser. Row-level security limits every row.
+- No extra extension is needed. `gen_random_uuid()` is built in to PostgreSQL 13 and newer.
+- The `auth` and `storage` schemas exist in every project. Migration 4 uses them.
 
-- `service_role` key or any secret key
-- Database password
-- OAuth client secret
+## 3. Apply the six migrations
 
-Stage 1 has no server-side admin client at all, so there is nothing that could bypass RLS.
+There is no Supabase CLI config and no linked project in this repository.
+Apply each file by hand in **SQL Editor**, in name order, one file at a time:
 
-## 3. Apply the migrations
+1. `supabase/migrations/20261211000000_create_profiles.sql`
+2. `supabase/migrations/20261211000100_create_user_preferences.sql`
+3. `supabase/migrations/20261212000000_create_examination_foundation.sql`
+4. `supabase/migrations/20261213000000_create_document_library.sql`
+5. `supabase/migrations/20261214000000_create_question_bank.sql`
+6. `supabase/migrations/20261215000000_create_omr_examination_tables.sql`
 
-The migrations are written but **not applied by any tool here**. Apply them by hand:
+Each file must end with "Success. No rows returned". A red error means stop.
+Do not run a file a second time: `create policy` fails on a policy that already exists.
+Fix a mistake with a new migration, never by editing an applied file.
 
-1. Open the Supabase dashboard → **SQL Editor**.
-2. Run `supabase/migrations/20261211000000_create_profiles.sql`.
-3. Run `supabase/migrations/20261211000100_create_user_preferences.sql`.
-4. Check the result (see below).
+Rules and the full check list: [migrations.md](migrations.md).
 
-Order matters. The second file adds a trigger on `public.profiles`, which the first
-file creates.
+## 4. Check the structure
 
-Details and checks: [migrations.md](migrations.md).
-
-## 4. Check the result
-
-In the SQL Editor:
+Run in **SQL Editor**:
 
 ```sql
--- Both tables exist, and RLS is on.
-select relname, relrowsecurity
-from pg_class
-where relname in ('profiles', 'user_preferences');
+-- 30 tables with row-level security on.
+select count(*) as tables, count(*) filter (where relrowsecurity) as with_rls
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'public' and c.relkind = 'r';
 
--- Policies exist, one pair per table.
-select tablename, policyname, cmd
-from pg_policies
-where schemaname = 'public'
-order by tablename, policyname;
+-- 73 per-action policies in public, 3 on the storage bucket.
+select schemaname, count(*) from pg_policies
+group by schemaname order by schemaname;
+
+-- The three paper rows of the foundation migration.
+select code, name, status from public.papers order by position;
+
+-- The private bucket that migration 4 creates.
+select id, public, file_size_limit from storage.buckets where id = 'documents';
+
+-- These must all be 0: no study content is inserted by any migration.
+select
+  (select count(*) from public.syllabus_versions) as syllabus_versions,
+  (select count(*) from public.examination_configurations) as configurations,
+  (select count(*) from public.questions) as questions,
+  (select count(*) from public.examination_attempts) as attempts,
+  (select count(*) from public.examination_omr_sheets) as omr_sheets;
+
+-- No OMR table may grant an edit or a delete to a client role.
+select table_name, grantee, privilege_type
+from information_schema.table_privileges
+where table_schema = 'public' and table_name like 'examination_omr_%'
+  and privilege_type in ('UPDATE', 'DELETE', 'TRUNCATE')
+order by table_name, grantee;
 ```
 
-Expected: two tables with `relrowsecurity = true`, and four policies (select and update
-on each table).
+Expected:
 
-## 5. Auth settings to set by hand
+- `tables = 30` and `with_rls = 30`.
+- `public` has 73 policies, `storage` has 3.
+- `paper-1` has the status `draft`; `paper-2` and `paper-3` have the status `reserved`.
+- The `documents` bucket is not public and has a 20 MB object limit.
+- Every content count is 0.
+- The last query returns no rows.
 
-Supabase dashboard → **Authentication**:
+## 5. Local environment variables
 
-| Setting | Value for local work | Why |
+```bash
+cp .env.example apps/web/.env.local
+```
+
+Edit `apps/web/.env.local`. Keep only names and values from the new project:
+
+| Name | Value | Public? |
 |---|---|---|
-| Site URL | `http://localhost:3000` | Base for email links |
-| Redirect URLs | `http://localhost:3000/auth/callback` | Where the email link and Google return |
-| Email provider | On (default) | Email and password sign-in |
-| Confirm email | On, or off for a personal project | Off means instant sign-in after sign-up |
-| Password minimum length | 8 or more | Matches the app validation |
+| `NEXT_PUBLIC_SUPABASE_URL` | `https://<your-new-project-ref>.supabase.co` | Yes |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the publishable key of the new project | Yes |
+| `NEXT_PUBLIC_APP_URL` | `http://localhost:3000` | Yes |
+| `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED` | `false` | Yes |
+| `REGISTRATION_MODE` | `closed`, or `open` for the test run only | No |
+| `SIGNUP_INVITE_CODE` | only when `REGISTRATION_MODE=invite` | No |
 
-For production later, add the real site URL and its `/auth/callback` to the same lists.
+`apps/web/.env.local` is git-ignored. Never commit it and never paste a key into a document.
+The names are checked by `services/config/env.ts`; a wrong name gives a clear error.
 
-## 6. Email limits on the free plan
+Restart `npm run dev` after every change to this file.
 
-The built-in email sender is rate limited (a few messages per hour) and is meant for
-testing. Password reset and confirmation mails may arrive slowly or not at all. Do not add
-a paid email provider in Stage 1.
+## 6. Run the app
 
-Fallbacks that cost nothing:
+```bash
+npm ci
+npm run dev
+```
 
-- Create the owner account with **Confirm email** off, then sign in directly.
-- Ask Supabase to resend a confirmation from the dashboard → Authentication → Users.
-- Set a password for a user from the dashboard and sign in with email and password.
+Open `http://localhost:3000`. Sign up, sign in, then open the dashboard.
+A new sign-up creates one `public.profiles` row and one `public.user_preferences` row
+through triggers. Check it:
 
-## 7. Free-plan limits that matter now
+```sql
+select count(*) from public.profiles;
+select count(*) from public.user_preferences;
+```
 
-| Limit | Effect on Stage 1 |
+Both counts must be equal to the number of users in Authentication → Users.
+
+## 7. Test Digital and Printed OMR
+
+Follow [stage4-test-data.md](stage4-test-data.md). It adds two test users, one approved
+examination configuration and four approved test questions, then tests both OMR modes,
+then removes the test data.
+
+## 8. Free-plan limits that matter
+
+| Limit | Effect |
 |---|---|
-| Project pauses after about one week with no activity | The first request after a pause is slow or fails. Open the dashboard to wake it |
-| 500 MB database | Profiles and preferences are tiny. Not a concern |
-| Two active projects | One project is enough |
+| Project pauses after about one week with no activity | Open the dashboard to wake it |
+| 500 MB database | Enough for test data |
+| Two active projects | The Lokshewa project is one of them |
 | No scheduled backups | See [backups.md](backups.md) |
 
 Limits change. Check the Supabase pricing page before you rely on a number.
+
+## 9. Start over
+
+To rebuild the schema, create a new empty project and repeat steps 1 to 4.
+Do not drop the `auth` schema and do not delete a project that holds data you need.

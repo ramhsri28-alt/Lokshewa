@@ -1,10 +1,16 @@
 # Stage 4 Test Data Setup
 
-Use this guide only on a development or test Supabase project that you own.
-Do not use production credentials. Do not apply these steps to a production database.
+Use this guide only on the new, empty Lokshewa Desk project that you made with
+[supabase-setup.md](supabase-setup.md). Do not use production credentials.
+Do not apply these steps to a production database.
+
+**Never use the project `erslwtzhdvvtpwjivqny`.** It belongs to another application.
 
 This guide prepares one small paper so you can test Digital OMR and Printed OMR in a real browser.
 All values below are test values. They are not official examination rules.
+
+Every SQL block below was run against a real PostgreSQL 17 engine with the six migrations
+applied. The cleanup order in step 7 matters: read the note there before you delete.
 
 ## 1. Required values
 
@@ -23,7 +29,9 @@ Do not commit `.env.local`.
 
 ## 2. Apply the migrations
 
-Apply these files in order in Dashboard → SQL Editor:
+Apply these files in order in Dashboard → SQL Editor. Read
+[supabase-setup.md](supabase-setup.md) first, because it also lists the project settings
+you need. The files:
 
 1. `20261211000000_create_profiles.sql`
 2. `20261211000100_create_user_preferences.sql`
@@ -110,7 +118,8 @@ The app reads approved questions for the signed-in owner. Each question needs:
 `duplicate_key` must be at least 5 characters and unique per user for live questions.
 Keep `syllabus_mapping_status = 'unmapped'` and leave subject, chapter, and topic empty.
 
-Replace the two user ids below with the ids you recorded in step 3. Run in the test project only:
+The SQL below gives the questions to the oldest profile. Create test user A first, so that
+profile is user A. Run in the test project only:
 
 ```sql
 with test_user as (
@@ -182,6 +191,9 @@ Printed test:
 3. Upload the scan through the file input.
 4. Check the machine read for each question.
 5. Correct one uncertain question. Save the correction.
+
+No storage bucket is needed for OMR. A scan row stores only a text path in
+`storage_path`; the image stays in the browser and is read there.
 6. Evaluate. Refresh the page. The result must stay the same.
 7. Evaluate again. No new result set must be made.
 
@@ -204,12 +216,13 @@ Delete test data in this order. Run only in the test project:
 ```sql
 -- Owner-level SQL Editor access bypasses the append-only grants, so these deletes work here.
 -- The same deletes are denied for signed-in app users.
-delete from public.examination_omr_corrections;
-delete from public.examination_omr_detections;
-delete from public.examination_omr_scans;
-delete from public.examination_omr_sheets;
-delete from public.practice_attempt_results;
-delete from public.examination_attempt_questions;
+--
+-- Delete the attempts first. A submitted attempt keeps its answers through a trigger:
+-- a direct delete of `examination_attempt_questions` fails with
+-- "Answers cannot change after submission." Deleting the attempt removes its answers,
+-- its practice results, its OMR sheet, its scans, detections and corrections.
+-- This statement deletes every attempt in the project, so run it only in the
+-- test project that holds test data and no other data.
 delete from public.examination_attempts;
 delete from public.question_version_keys where version_id in (
   select id from public.question_versions where question_id in (
@@ -226,5 +239,19 @@ delete from public.questions where duplicate_key like 'stage4-test-question-%';
 delete from public.examination_configurations where version_label = 'stage4-test-v1';
 ```
 
-Then delete the two test users in Dashboard → Authentication → Users.
+Then delete the two test users in Dashboard → Authentication → Users. Their profile and
+preference rows go with them. Check the result:
+
+```sql
+select
+  (select count(*) from public.questions) as questions,
+  (select count(*) from public.examination_configurations) as configurations,
+  (select count(*) from public.examination_attempts) as attempts,
+  (select count(*) from public.examination_omr_sheets) as omr_sheets,
+  (select count(*) from public.question_version_keys) as answer_keys;
+```
+
+Expected: every count is 0. The three paper rows from migration 3 stay, because they are
+structure, not test data.
+
 Set `REGISTRATION_MODE` back to `closed` when the test ends.
