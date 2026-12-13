@@ -4,12 +4,14 @@ import { AI_LIMITS } from '../../shared/constants/ai';
 import type { AiMemory, AiMemoryCategory, AiMemoryStatus, AiStoredMessage } from '../../shared/types/ai';
 import {
   findActiveMemory,
+  getConversationForUser,
   getMemoryForUser,
   insertMemory,
   listMemoriesForUser,
+  listMessagesForConversation,
   updateMemoryRow,
 } from '../../services/database/ai-repository';
-import { queryTokens, scoreText } from './retrieval';
+import { rankMemories } from './retrieval';
 import { shorten } from './untrusted-content';
 
 /**
@@ -18,6 +20,9 @@ import { shorten } from './untrusted-content';
  * Short-term context is the current conversation. Durable memory is a small,
  * inspectable row per fact. Rules:
  * - Not every message is stored. A caller must ask for a memory.
+ * - A chat turn never writes memory by itself. Only an explicit request does
+ *   (`remember`), or an explicit conversation summary request. A temporary
+ *   question therefore never becomes permanent memory.
  * - The same category and the same normalised text update one row instead of
  *   adding a duplicate.
  * - The user can edit, archive or delete a row.
@@ -133,6 +138,23 @@ export function createMemoryService(client: SupabaseClient): MemoryService {
       }
       const nextContent =
         patch.content === undefined ? undefined : normaliseMemoryContent(patch.content);
+      if (nextContent !== undefined) {
+        if (nextContent.length < 3) {
+          return {
+            data: null,
+            error: { code: 'invalid_input', message: 'A memory needs at least three characters.' },
+          };
+        }
+        if (nextContent.length > AI_LIMITS.memoryMaxLength) {
+          return {
+            data: null,
+            error: {
+              code: 'invalid_input',
+              message: `A memory must be at most ${AI_LIMITS.memoryMaxLength} characters.`,
+            },
+          };
+        }
+      }
       const updated = await updateMemoryRow(client, userId, memoryId, {
         content: nextContent,
         contentKey:
@@ -166,17 +188,7 @@ export function createMemoryService(client: SupabaseClient): MemoryService {
     async retrieve(userId, query, limit = AI_LIMITS.maxMemoriesPerAnswer) {
       const memories = await listMemoriesForUser(client, userId, { status: 'active' });
       if (memories.error) return { data: null, error: memories.error };
-      const tokens = queryTokens(query);
-      const ranked = memories.data
-        .map((memory) => ({ memory, score: scoreText(memory.content, tokens) }))
-        .sort(
-          (left, right) =>
-            Number(right.memory.verified) - Number(left.memory.verified) ||
-            right.score - left.score,
-        )
-        .slice(0, limit)
-        .map((entry) => entry.memory);
-      return { data: ranked, error: null };
+      return { data: rankMemories(memories.data, query, limit), error: null };
     },
   };
 }
@@ -196,6 +208,51 @@ export function buildConversationSummary(messages: readonly AiStoredMessage[]): 
     `${userMessages.length} question(s) asked. Recent topics: ${topics}.`,
     AI_LIMITS.memoryMaxLength,
   );
+}
+
+/**
+ * Save a summary of one conversation as memory, only when the user asks.
+ *
+ * It reads the turns of a conversation the user owns, so a summary can never
+ * cover another user's conversation. The row starts unconfirmed: machine text
+ * is not a user fact until the user confirms it.
+ */
+export async function summariseConversation(
+  client: SupabaseClient,
+  userId: string,
+  conversationId: string,
+): Promise<ApiResult<RememberResult>> {
+  const conversation = await getConversationForUser(client, userId, conversationId);
+  if (conversation.error) return { data: null, error: conversation.error };
+  if (!conversation.data) {
+    return { data: null, error: { code: 'not_found', message: 'That conversation was not found.' } };
+  }
+
+  const messages = await listMessagesForConversation(client, conversationId);
+  if (messages.error) return { data: null, error: messages.error };
+
+  const summary = buildConversationSummary(messages.data);
+  if (!summary) {
+    return {
+      data: null,
+      error: {
+        code: 'invalid_input',
+        message: 'That conversation has no question to summarise yet.',
+      },
+    };
+  }
+
+  const service = createMemoryService(client);
+  return service.remember({
+    userId,
+    category: 'conversation_summary',
+    content: summary,
+    sourceReference: `conversation:${conversationId}`.slice(
+      0,
+      AI_LIMITS.memoryReferenceMaxLength,
+    ),
+    verified: false,
+  });
 }
 
 /** Read the saved memory rows that belong to the user and match the question. */

@@ -77,6 +77,27 @@ Sources: [Cloudflare R2 pricing](https://developers.cloudflare.com/r2/pricing),
   later S3 or B2 move.
 - A private bucket plus presigned links matches the ownership rule already in the code.
 
+### R2 in detail (review, December 2026)
+
+Check these figures against the pricing page before you commit money to them.
+
+| Point | Detail |
+|---|---|
+| Free allowance | 10 GB-month of storage, 1 million Class A operations (writes) and 10 million Class B operations (reads) a month. |
+| Upload cost | Covered by the free Class A allowance at this project's size. Beyond it, Class A operations are billed per million. Storage above 10 GB-month is about $0.015 per GB-month. |
+| Download cost | No charge for the bytes. A signed download is a Class B operation, and the free allowance is 10 million a month. |
+| Egress | Free. R2 does not charge for data leaving the service, so a signed link costs nothing to serve, unlike S3 (100 GB free, then about $0.09/GB). |
+| API compatibility | S3-compatible with signature v4 and presigned links. One adapter can serve R2, Backblaze B2 or Amazon S3 later, so a provider move does not rewrite callers. |
+| Signed access | Presigned GET link with a short expiry, issued by the server only after the document row ownership check. The bucket stays private; no public URL and no public-read ACL. |
+| Security | A scoped API token limited to one bucket. Keys are server-only variables, never `NEXT_PUBLIC_`, never in the repository, never in a log. A key that leaks is revoked without touching the database. |
+| Migration considerations | This is a new store: existing files stay where they are. A later copy would read each `documents.storage_path`, copy the object, then update the row in a transaction-like sequence, and keep the old copy until the new read is confirmed. No document is moved now. |
+
+A signed link does not protect against a wrong ownership check, so the order stays: read the
+document row for the signed-in user, then sign. A two-minute expiry limits a leaked link.
+
+The 500 MB per user cap means the free 10 GB covers the first twenty users before any
+charge, and the operation allowance covers far more reads than that.
+
 Before it is used: the owner must approve the provider and create the bucket and a scoped
 API token. Then add `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`,
 `R2_BUCKET` as server secrets and implement `services/storage/providers/r2.ts` against the

@@ -31,13 +31,36 @@ A vendor error becomes an `AiProviderError` with a kind: `timeout`, `rate_limit`
    connection or a rate limit (`AI_REQUEST_RETRIES`, default 1). A mock provider is never
    retried.
 4. It moves to the next provider on a permanent failure and reports `fallbackUsed`.
-5. It applies a per-user fixed-window limit (`AI_REQUESTS_PER_MINUTE`, default 10). This is
-   best effort in one server process, not a security control.
+5. It applies a per-user fixed-window limit (`AI_REQUESTS_PER_MINUTE`, default 10) through a
+   `RateLimitStore`. This is best effort, not a security control.
 6. It logs one event per attempt: provider, model, attempt number, outcome, error kind and
-   duration. It never logs a prompt, an answer or a key.
+   the duration of that attempt. It never logs a prompt, an answer or a key.
 
-The app keeps one router per server process (`getSharedAiRouter()`), so the rate limit is
-shared across requests. Tests build their own router.
+The app keeps one router per server process (`getSharedAiRouter()`), so the limit is shared
+across the requests of that process. Tests build their own router.
+
+### Rate limit in a serverless host
+
+The default store (`createMemoryRateLimitStore`) keeps its counters in the memory of one
+Node process. That is correct for one long-running server. On a serverless host, every
+instance has its own memory and its own counters, so a user can get the limit once per
+instance per minute, and a cold start resets the window. The limit is then weaker than the
+configured number, and it is never a security control.
+
+The store is an injected interface, so a shared counter needs no router change:
+
+```ts
+interface RateLimitStore {
+  consume(key, { limit, windowMs }): RateLimitDecision | Promise<RateLimitDecision>
+}
+// { allowed, remaining, resetAt }
+
+createAiRouter(config, { rateLimitStore: mySharedStore })
+```
+
+A correct shared store needs a shared service, for example a Postgres table with one row per
+user and window, or a Redis counter. No such service is connected, so the deployed limit is
+not yet verified. Do not describe the per-process limit as a security control.
 
 ## Configuration
 
@@ -83,4 +106,5 @@ All server side. No key is ever read in browser code.
 - Uploaded text is untrusted data and is quoted, with instruction-like lines removed.
 - A page number is cited only when the app retrieved that page. A dropped reference is shown
   to the user as a warning.
-- The user can inspect and delete every memory row.
+- The user can inspect, correct and delete every memory row. A summary is saved only when
+  the user asks, and it starts unconfirmed.

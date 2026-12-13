@@ -11,6 +11,22 @@ YYYYMMDDHHMMSS_short_description.sql
 
 The timestamp prefix sorts. Two people never pick the same name by accident.
 
+**Ordering caution.** The prefixes above run ahead of the calendar: `20261214000000` to
+`20261216000000` are later than the date this work was written. Supabase applies these files
+in filename order and refuses a new migration whose version is lower than the last applied
+one. A file generated from today's clock (`supabase migration new`) would therefore get a
+prefix that sorts *before* the question bank, the OMR tables and the AI tables, and a fresh
+build would run it too early. When the clock has not caught up, rename the generated file to
+a prefix above the highest existing one before you commit it,
+for example `20261217000000_...`.
+
+`tests/unit/database/migration-order.test.ts` fails when the sorted list stops matching the
+dependency order. That turns a silent order break into a test error.
+
+The `20261216` name itself is correct as it stands: it is the highest prefix, and it must run
+after the document library, the question bank and the OMR tables that it references. Only a
+future migration needs care.
+
 ## Order
 
 1. `20261211000000_create_profiles.sql`

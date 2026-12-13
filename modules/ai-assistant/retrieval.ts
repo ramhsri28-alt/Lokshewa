@@ -9,6 +9,7 @@ import { listMemoriesForUser } from '../../services/database/ai-repository';
 import { isResultEligibleStatus } from './exam-safety';
 import { buildContextBlock } from './prompts';
 import { shorten } from './untrusted-content';
+import type { AiMemory } from '../../shared/types/ai';
 
 /**
  * Retrieval layer.
@@ -24,6 +25,8 @@ export interface RetrievalOptions {
   /** Focus on one document the user owns. */
   documentId?: string | null;
   maxSources?: number;
+  /** Characters of source text the prompt may hold. */
+  contextMaxChars?: number;
   include?: Partial<{
     documents: boolean;
     notes: boolean;
@@ -127,6 +130,58 @@ export function dedupeSources(sources: readonly RetrievedSource[]): RetrievedSou
     seenRefs.add(ref);
     if (text.length > 40) seenText.add(text);
     kept.push(source);
+  }
+  return kept;
+}
+
+/**
+ * Order memory rows for one question.
+ *
+ * A row is used only when a question word appears in it, with one exception: a
+ * user-confirmed learning preference applies to every answer. An unrelated
+ * memory is never put in a prompt just because it exists.
+ */
+export function rankMemories(
+  memories: readonly AiMemory[],
+  query: string,
+  limit: number = AI_LIMITS.maxMemoriesPerAnswer,
+): AiMemory[] {
+  const tokens = queryTokens(query);
+  return memories
+    .map((memory) => ({ memory, score: scoreText(memory.content, tokens) }))
+    .filter(
+      (entry) =>
+        entry.score > 0 ||
+        (entry.memory.verified && entry.memory.category === 'learning_preference'),
+    )
+    .sort(
+      (left, right) =>
+        Number(right.memory.verified) - Number(left.memory.verified) ||
+        right.score - left.score,
+    )
+    .slice(0, limit)
+    .map((entry) => entry.memory);
+}
+
+/**
+ * Cut the source list to a character budget.
+ *
+ * The budget counts the excerpt plus its label, so the prompt cannot grow past
+ * the configured limit however many sources exist. The first source is always
+ * kept. A later source is skipped when it does not fit.
+ */
+export function fitToContextBudget(
+  sources: readonly RetrievedSource[],
+  maxChars: number = AI_LIMITS.contextMaxChars,
+): RetrievedSource[] {
+  const budget = Math.max(200, maxChars);
+  const kept: RetrievedSource[] = [];
+  let used = 0;
+  for (const source of sources) {
+    const cost = source.excerpt.length + (source.documentTitle?.length ?? 0) + 40;
+    if (kept.length > 0 && used + cost > budget) continue;
+    kept.push(source);
+    used += cost;
   }
   return kept;
 }
@@ -366,12 +421,17 @@ export async function retrieveContext(
               .join('; ')}.`,
           );
         }
+        const text = parts.join(' ');
+        const score = scoreText(text, tokens);
+        // A submitted result is read only when the question is about it. Its
+        // score is the real keyword score, never a fixed value.
+        if (score <= 0) continue;
         collected.push(
           source({
             sourceType: 'examination_result',
             sourceId: attempt.id,
-            excerpt: parts.join(' '),
-            score: Math.max(1, scoreText(parts.join(' '), tokens)),
+            excerpt: text,
+            score,
             reviewState: attempt.status,
           }),
         );
@@ -383,30 +443,40 @@ export async function retrieveContext(
   if (include.memories) {
     const memories = await listMemoriesForUser(client, userId, { status: 'active' });
     if (memories.error) return { data: null, error: memories.error };
-    const relevant = memories.data
-      .map((memory) => ({ memory, score: scoreText(memory.content, tokens) }))
-      .sort((left, right) => right.score - left.score || left.memory.content.length - right.memory.content.length)
-      .slice(0, AI_LIMITS.maxMemoriesPerAnswer);
-    for (const entry of relevant) {
-      if (collected.length >= maxSources + AI_LIMITS.maxMemoriesPerAnswer) break;
+    const relevant = rankMemories(memories.data, query, AI_LIMITS.maxMemoriesPerAnswer);
+    for (const memory of relevant) {
       collected.push(
         source({
           sourceType: 'memory',
-          sourceId: entry.memory.id,
-          memoryId: entry.memory.id,
-          excerpt: shorten(entry.memory.content, AI_LIMITS.excerptMaxLength),
-          score: entry.score,
-          reviewState: entry.memory.verified ? 'user_confirmed' : 'unconfirmed',
+          sourceId: memory.id,
+          memoryId: memory.id,
+          excerpt: shorten(memory.content, AI_LIMITS.excerptMaxLength),
+          score: scoreText(memory.content, tokens),
+          reviewState: memory.verified ? 'user_confirmed' : 'unconfirmed',
         }),
       );
     }
   }
 
-  const deduped = dedupeSources(collected).slice(0, maxSources + 4);
+  // Material comes first in citation order, then memory. Each group is deduped
+  // separately, and the whole list is cut to the context budget so the prompt
+  // cannot grow without limit.
+  const material = dedupeSources(collected.filter((entry) => entry.sourceType !== 'memory')).slice(
+    0,
+    maxSources,
+  );
+  const memorySources = dedupeSources(
+    collected.filter((entry) => entry.sourceType === 'memory'),
+  ).slice(0, AI_LIMITS.maxMemoriesPerAnswer);
+  const finalSources = fitToContextBudget(
+    [...material, ...memorySources],
+    options.contextMaxChars ?? AI_LIMITS.contextMaxChars,
+  );
+
   return {
     data: {
-      sources: deduped,
-      contextText: buildContextBlock(deduped),
+      sources: finalSources,
+      contextText: buildContextBlock(finalSources),
       notes,
     },
     error: null,

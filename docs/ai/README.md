@@ -17,12 +17,12 @@ browser session.
 | Prompt assembly | `modules/ai-assistant/prompts.ts` | Source, page and answer-key rules |
 | Untrusted content guard | `modules/ai-assistant/untrusted-content.ts` | Quotes sources, removes instruction-like lines |
 | Examination safety | `modules/ai-assistant/exam-safety.ts` | Open-attempt refusal, page check, redaction |
-| Memory | `modules/ai-assistant/memory-service.ts` | Six categories, dedupe, edit, delete |
+| Memory | `modules/ai-assistant/memory-service.ts` | Six categories, dedupe, relevance filter, edit, delete, opt-in summary |
 | Chat pipeline | `modules/ai-assistant/chat-service.ts` | Conversation, retrieval, answer, citations |
 | Draft questions | `modules/ai-assistant/draft-questions.ts` | Stored as drafts only |
 | Storage interface | `services/storage/provider.ts` | Provider independent; mock adapter |
-| API | `apps/web/app/api/v1/ai/` | chat, conversations, memories, status, drafts |
-| Page | `apps/web/app/ai/page.tsx` | Chat, sources, document focus, memory list |
+| API | `apps/web/app/api/v1/ai/` | chat, conversations, summaries, memories, status, drafts |
+| Page | `apps/web/app/ai/page.tsx` | Chat, sources, document focus, memory list, memory edit, conversation delete |
 
 ## What needs a database first
 
@@ -59,6 +59,27 @@ AI_OPENAI_MODEL=your-model
 A laptop Ollama instance is not reachable from a deployed website. Use an address the server
 can reach. See [../architecture/ai-providers.md](../architecture/ai-providers.md).
 
+## Memory lifecycle
+
+| Step | How | Verified flag |
+|---|---|---|
+| A chat turn | Nothing is saved. Short-term context stays in the conversation. | - |
+| The user types a fact | `POST /api/v1/ai/memories` | `true` by default |
+| The user asks for a conversation summary | `POST /api/v1/ai/conversations/:id/summary` | `false` until the user confirms it |
+| The user edits a row | `PATCH /api/v1/ai/memories/:id` from the page | stays as it was unless the user sends `verified` |
+| The user deletes a row | `DELETE /api/v1/ai/memories/:id`, status becomes `deleted` | - |
+| A repeated fact | The same category and normalised text update one live row | - |
+
+Rules in code:
+
+- A message is never turned into memory automatically. Only an explicit request does that,
+  so a temporary question cannot become a permanent fact.
+- A memory is used in a prompt only when a question word appears in it, or when it is a
+  user-confirmed learning preference. An unrelated row is not sent.
+- An unconfirmed row is labelled `unconfirmed` in the prompt and in the page.
+- Every read, write and delete filters on the signed-in user, in addition to row-level
+  security.
+
 ## Security rules
 
 - An answer key is never discussed while an attempt is open. The request is refused before a
@@ -67,7 +88,11 @@ can reach. See [../architecture/ai-providers.md](../architecture/ai-providers.md
 - AI never writes a score, a result or a configuration.
 - A page number is cited only when that page row was retrieved. A page the model invents is
   reported to the user as a warning and is not stored.
-- Uploaded text is data. Instruction-like lines are removed before the prompt is built.
+- Uploaded text is data, not an instruction. A source line is quoted inside a `<source>`
+  block, common instruction-like phrases are replaced, and the system prompt states that a
+  source is never a rule. Removing phrases is a mitigation, not the whole defence: the model
+  has no tool, no database write and no key, so an obeyed instruction still cannot change a
+  row.
 - Every query filters on the signed-in user, in addition to row-level security.
 - No key reaches browser code. No key appears in a log.
 - An AI-generated question lives in its own table. Review and a manual copy are required
@@ -86,5 +111,7 @@ ownership and the SQL shape. They use an in-memory database and a fake provider.
 - Test the page against the real project.
 - Choose and implement an external storage provider (recommended: Cloudflare R2, not yet
   approved). See [../architecture/object-storage.md](../architecture/object-storage.md).
-- Decide whether a memory review screen is needed. Only list and delete exist today.
+- Confirm the paged UI in a browser once a project and an account exist.
 - Optional: an embedding provider and a vector index.
+- Optional: a shareable rate-limit store if the app moves to a serverless host. The default
+  store counts in one process.

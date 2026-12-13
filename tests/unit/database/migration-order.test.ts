@@ -1,0 +1,60 @@
+import { readdirSync } from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+/**
+ * Migration ordering guard.
+ *
+ * Supabase applies migrations in filename order and refuses a new migration
+ * whose version is lower than the last applied one. The prefixes here run past
+ * the calendar date on purpose, so a file generated from today's clock can sort
+ * before a migration it depends on. This test fails in that case, which turns a
+ * silent order break into an error before a push.
+ */
+
+const migrationsDir = path.resolve(__dirname, '../../../supabase/migrations');
+
+/** The order the schema needs. A new migration goes at the end of this list. */
+const EXPECTED_ORDER = [
+  '20261211000000_create_profiles.sql',
+  '20261211000100_create_user_preferences.sql',
+  '20261212000000_create_examination_foundation.sql',
+  '20261213000000_create_document_library.sql',
+  '20261214000000_create_question_bank.sql',
+  '20261215000000_create_omr_examination_tables.sql',
+  '20261216000000_create_ai_study_companion.sql',
+];
+
+function migrationFiles(): string[] {
+  return readdirSync(migrationsDir)
+    .filter((name) => name.endsWith('.sql'))
+    .sort();
+}
+
+describe('migration order', () => {
+  it('matches the dependency order', () => {
+    expect(migrationFiles()).toEqual(EXPECTED_ORDER);
+  });
+
+  it('uses one unique 14-digit prefix per file', () => {
+    const prefixes = migrationFiles().map((name) => name.slice(0, 14));
+    expect(new Set(prefixes).size).toBe(prefixes.length);
+    for (const prefix of prefixes) {
+      expect(prefix).toMatch(/^\d{14}$/);
+    }
+  });
+
+  it('puts the AI migration after every table it reads', () => {
+    const files = migrationFiles();
+    const aiIndex = files.findIndex((name) => name.includes('ai_study_companion'));
+    expect(aiIndex).toBe(files.length - 1);
+    for (const dependency of [
+      'create_profiles',
+      'create_document_library',
+      'create_question_bank',
+      'create_omr_examination_tables',
+    ]) {
+      expect(files.findIndex((name) => name.includes(dependency))).toBeLessThan(aiIndex);
+    }
+  });
+});

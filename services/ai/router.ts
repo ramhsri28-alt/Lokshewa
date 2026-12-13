@@ -65,6 +65,8 @@ export interface AiRouterOptions {
   log?: (event: AiLogEvent) => void;
   now?: () => number;
   fetchImpl?: typeof fetch;
+  /** Defaults to a process-local store. A shared store can be injected. */
+  rateLimitStore?: RateLimitStore;
 }
 
 /** Build the adapters for the configured providers. No key is read elsewhere. */
@@ -82,26 +84,71 @@ export function createProvidersForConfig(config: AiConfig): AiProvider[] {
   });
 }
 
+export interface RateLimitDecision {
+  allowed: boolean;
+  /** Requests left in the current window. */
+  remaining: number;
+  /** When the window ends, as a millisecond timestamp. */
+  resetAt: number;
+}
+
+/**
+ * The rate-limit surface a router uses.
+ *
+ * The default store is process memory. That is correct for one long-running
+ * server process and NOT a shared limit: a serverless host runs many instances,
+ * each with its own memory, so a user gets `limit` requests per instance per
+ * minute. A correct shared limit needs a store backed by a shared service (for
+ * example a Postgres table or a Redis counter). Such a store implements this
+ * interface and is passed as `rateLimitStore`; no router code changes. A store
+ * may answer asynchronously.
+ */
+export interface RateLimitStore {
+  consume(
+    key: string,
+    options: { limit: number; windowMs: number },
+  ): RateLimitDecision | Promise<RateLimitDecision>;
+}
+
+/** A store that answers at once, so a caller can read the decision directly. */
+export interface SynchronousRateLimitStore extends RateLimitStore {
+  consume(
+    key: string,
+    options: { limit: number; windowMs: number },
+  ): RateLimitDecision;
+}
+
 /** A small fixed-window limiter. Per process, best effort, never a security control. */
+export function createMemoryRateLimitStore(
+  options: { now?: () => number } = {},
+): SynchronousRateLimitStore {
+  const hits = new Map<string, number[]>();
+  const now = options.now ?? (() => Date.now());
+
+  return {
+    consume(key, { limit, windowMs }) {
+      const at = now();
+      const recent = (hits.get(key) ?? []).filter((time) => at - time < windowMs);
+      if (recent.length >= limit) {
+        hits.set(key, recent);
+        return { allowed: false, remaining: 0, resetAt: (recent[0] ?? at) + windowMs };
+      }
+      recent.push(at);
+      hits.set(key, recent);
+      return { allowed: true, remaining: Math.max(0, limit - recent.length), resetAt: at + windowMs };
+    },
+  };
+}
+
+/** Boolean wrapper kept for callers that only need the decision. */
 export function createUserRateLimiter(options: {
   limit: number;
   windowMs: number;
   now?: () => number;
 }): (key: string) => boolean {
-  const hits = new Map<string, number[]>();
-  const now = options.now ?? (() => Date.now());
-
-  return (key: string) => {
-    const at = now();
-    const recent = (hits.get(key) ?? []).filter((time) => at - time < options.windowMs);
-    if (recent.length >= options.limit) {
-      hits.set(key, recent);
-      return false;
-    }
-    recent.push(at);
-    hits.set(key, recent);
-    return true;
-  };
+  const store = createMemoryRateLimitStore({ now: options.now });
+  return (key: string) =>
+    store.consume(key, { limit: options.limit, windowMs: options.windowMs }).allowed;
 }
 
 function errorCodeFor(kind: AiErrorKind): ApiErrorCode {
@@ -121,11 +168,7 @@ export function createAiRouter(config: AiConfig, options: AiRouterOptions = {}):
   const usable = providers.filter((provider) => provider.isConfigured());
   const log = options.log ?? (() => undefined);
   const now = options.now ?? (() => Date.now());
-  const allow = createUserRateLimiter({
-    limit: config.requestsPerMinute,
-    windowMs: 60_000,
-    now,
-  });
+  const rateLimitStore = options.rateLimitStore ?? createMemoryRateLimitStore({ now });
 
   return {
     config,
@@ -136,7 +179,11 @@ export function createAiRouter(config: AiConfig, options: AiRouterOptions = {}):
       if (!config.enabled || usable.length === 0) {
         return { data: null, error: toApiError('provider_not_configured') };
       }
-      if (!allow(request.userId)) {
+      const decision = await rateLimitStore.consume(request.userId, {
+        limit: config.requestsPerMinute,
+        windowMs: 60_000,
+      });
+      if (!decision.allowed) {
         return {
           data: null,
           error: {
@@ -155,9 +202,9 @@ export function createAiRouter(config: AiConfig, options: AiRouterOptions = {}):
             ? (config.primary?.model ?? '')
             : (config.fallbacks.find((row) => row.id === provider.id)?.model ?? '');
         const maxAttempts = 1 + (provider.isMock ? 0 : config.retries);
-        const providerStartedAt = now();
 
         for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+          const attemptStartedAt = now();
           const generateRequest: AiGenerateRequest = {
             model,
             messages: request.messages,
@@ -172,7 +219,7 @@ export function createAiRouter(config: AiConfig, options: AiRouterOptions = {}):
               throw new AiProviderError('unknown', result.error.message, provider.id);
             }
             const answer = result.data as AiGeneratedText;
-            const durationMs = now() - providerStartedAt;
+            const durationMs = now() - attemptStartedAt;
             attempts.push({ provider: provider.id, errorKind: null, durationMs });
             log({
               event: 'ai_provider_attempt',
@@ -202,7 +249,7 @@ export function createAiRouter(config: AiConfig, options: AiRouterOptions = {}):
                 ? error
                 : new AiProviderError('unknown', 'The provider failed.', provider.id);
             lastKind = providerError.kind;
-            const durationMs = now() - providerStartedAt;
+            const durationMs = now() - attemptStartedAt;
             log({
               event: 'ai_provider_attempt',
               provider: provider.id,
