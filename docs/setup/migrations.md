@@ -90,8 +90,9 @@ new `ai_rate_limits` table has none by design) and 3 on
 expected in `syllabus_versions`, `examination_configurations`, `documents`, `document_pages`,
 `study_notes`, `questions` or `question_version_keys`.
 
-All nine migrations are applied to the dedicated project `tgbmlffathagthldwzrq` (verified
-2026-12-13; see [../verification/stage4-stage5-operational.md](../verification/stage4-stage5-operational.md)).
+All ten migrations are applied to the dedicated project `tgbmlffathagthldwzrq` (verified
+2026-12-13; migration 10 adds the four `news_*` tables with RLS and 18 verified
+seeded feeds, see [../current-affairs/README.md](../current-affairs/README.md); see [../verification/stage4-stage5-operational.md](../verification/stage4-stage5-operational.md)).
 Migration 9 was applied with `supabase db push --remote` and verified:
 `submitted → evaluated` succeeds and records the score; every other change to a
 submitted or evaluated attempt is still rejected.

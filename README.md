@@ -33,6 +33,14 @@ mobile/desktop sizes, and physical camera/printer checks remain pending. Details
 five defects found and fixed in the verification round, are in
 [docs/verification/stage4-stage5-operational.md](docs/verification/stage4-stage5-operational.md).
 
+Current Affairs is implemented: verified RSS/Atom collection with
+deduplication and deterministic categories, an owner-only source manager at
+`/dashboard/sources`, manual refresh (no scheduler yet), the signed-in
+`/current-affairs` stream, and optional AI enrichment through the existing
+gateway that works fully with no provider configured. Details in
+[docs/current-affairs/](docs/current-affairs/README.md) and
+[docs/verification/stage6-current-affairs.md](docs/verification/stage6-current-affairs.md).
+
 ## Status
 
 | Area | Status |
@@ -40,9 +48,9 @@ five defects found and fixed in the verification round, are in
 | Repository structure | Defined |
 | Documentation | Current |
 | Development workflow | Defined |
-| Application code | Auth, profile, preferences, examination foundation, documents, chapters, notes, question bank, practice, digital + printed OMR, AI study companion |
-| Database schema | Thirty-seven tables in **nine applied** migrations on the dedicated project (`tgbmlffathagthldwzrq`); RLS on all 37, 95 public policies |
-| Supabase project | Created and connected; migrations 1–9 applied. Browser values are project secrets, never committed |
+| Application code | Auth, profile, preferences, examination foundation, documents, chapters, notes, question bank, practice, digital + printed OMR, AI study companion, current affairs collection + source management |
+| Database schema | Forty-one tables in **ten applied** migrations on the dedicated project (`tgbmlffathagthldwzrq`); RLS on all tables, owner-only writes for news sources |
+| Supabase project | Created and connected; migrations 1–10 applied. Browser values are project secrets, never committed |
 | Storage bucket | Private `documents` bucket (migration 4, applied); owner-scoped paths, signed URLs after ownership checks. No external provider selected or approved — see the verification record |
 | OCR | Interface with a disabled default. No working production engine |
 | Google OAuth | Code complete, credentials not configured |

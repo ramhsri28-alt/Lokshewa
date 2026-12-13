@@ -61,10 +61,10 @@ export default async function DashboardPage() {
             Study companion
           </Link>
           <Link
-            href={ROUTES.ai}
+            href={ROUTES.currentAffairs}
             className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 no-underline"
           >
-            Study companion
+            Current Affairs
           </Link>
           <Link
             href={ROUTES.settings}

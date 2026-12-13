@@ -298,6 +298,11 @@ back and reports it; no exam fact is produced by AI as official.
 
 ## Stage 7 — Current affairs
 
+**Status: implemented** (as the requested Stage 6 task; see
+`docs/verification/stage6-current-affairs.md`). Collection is manual-only
+until the Stage 9 background agent provides a scheduler; syllabus-topic
+tagging remains future work and no category claims official PSC mapping.
+
 **Purpose** A dated, taggable current-affairs stream linked to syllabus topics.
 **Depends on** Stages 2 and 6.
 **Planned modules** `modules/current-affairs`, `services/background-jobs`.

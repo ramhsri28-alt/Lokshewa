@@ -18,9 +18,16 @@ interface FakeError {
 export class FakeQuery implements PromiseLike<{ data: Row[] | null; error: FakeError | null }> {
   private filters: ((row: Row) => boolean)[] = [];
   private orderSpec: { column: string; ascending: boolean } | null = null;
+  private orderSpecs: Array<{ column: string; ascending: boolean }> = [];
   private operation: 'select' | 'insert' | 'upsert' | 'update' | 'delete' = 'select';
   private payload: Row | Row[] | null = null;
   private upsertOptions: { onConflict?: string; ignoreDuplicates?: boolean } = {};
+  private rangeSpec: { from: number; to: number } | null = null;
+  private limitSpec: number | null = null;
+  private wantCount = false;
+  private preSliceCount: number | null = null;
+  private orSpec: string | null = null;
+  private notNullSpec: string | null = null;
 
   constructor(
     private readonly db: Record<string, Row[]>,
@@ -31,7 +38,8 @@ export class FakeQuery implements PromiseLike<{ data: Row[] | null; error: FakeE
     return (this.db[this.table] ??= []);
   }
 
-  select(): this {
+  select(_columns?: string, options?: { count?: string; head?: boolean }): this {
+    if (options?.count) this.wantCount = true;
     return this;
   }
 
@@ -47,7 +55,55 @@ export class FakeQuery implements PromiseLike<{ data: Row[] | null; error: FakeE
   }
 
   order(column: string, options: { ascending?: boolean } = {}): this {
-    this.orderSpec = { column, ascending: options.ascending ?? true };
+    const spec = { column, ascending: options.ascending ?? true };
+    this.orderSpec = spec;
+    this.orderSpecs.push(spec);
+    return this;
+  }
+
+  range(from: number, to: number): this {
+    this.rangeSpec = { from, to };
+    return this;
+  }
+
+  limit(count: number): this {
+    this.limitSpec = count;
+    return this;
+  }
+
+  neq(column: string, value: unknown): this {
+    this.filters.push((row) => row[column] !== value);
+    return this;
+  }
+
+  gte(column: string, value: unknown): this {
+    this.filters.push((row) => (row[column] as never) >= (value as never));
+    return this;
+  }
+
+  lte(column: string, value: unknown): this {
+    this.filters.push((row) => (row[column] as never) <= (value as never));
+    return this;
+  }
+
+  is(column: string, value: unknown): this {
+    this.filters.push((row) => row[column] === value);
+    return this;
+  }
+
+  not(column: string, _operator: string, value: string): this {
+    this.notNullSpec = value === 'null' ? column : this.notNullSpec;
+    return this;
+  }
+
+  or(spec: string): this {
+    this.orSpec = spec;
+    return this;
+  }
+
+  ilike(column: string, pattern: string): this {
+    const needle = pattern.replace(/%/g, '').toLowerCase();
+    this.filters.push((row) => String(row[column] ?? '').toLowerCase().includes(needle));
     return this;
   }
 
@@ -81,23 +137,57 @@ export class FakeQuery implements PromiseLike<{ data: Row[] | null; error: FakeE
 
   private sort(rows: Row[]): Row[] {
     if (!this.orderSpec) return rows;
-    const { column, ascending } = this.orderSpec;
+    const specs = this.orderSpecs.length > 0 ? this.orderSpecs : [this.orderSpec];
     return [...rows].sort((left, right) => {
-      const a = left[column];
-      const b = right[column];
-      if (a === b) return 0;
-      const result = (a as never) < (b as never) ? -1 : 1;
-      return ascending ? result : -result;
+      for (const { column, ascending } of specs) {
+        const a = left[column];
+        const b = right[column];
+        if (a === b) continue;
+        const aNull = a === null || a === undefined;
+        const bNull = b === null || b === undefined;
+        if (aNull && bNull) continue;
+        if (aNull) return ascending ? 1 : -1;
+        if (bNull) return ascending ? -1 : 1;
+        const cmp = String(a) < String(b) ? -1 : 1;
+        return ascending ? cmp : -cmp;
+      }
+      return 0;
     });
   }
 
   private newRow(row: Row): Row {
     return {
-      id: `generated-${this.rows().length + 1}`,
+      id: `generated-${this.rows().length + 1}-${Math.random().toString(36).slice(2, 8)}`,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       ...row,
     };
+  }
+
+  private applyView(rows: Row[]): Row[] {
+    let out = rows;
+    if (this.orSpec) {
+      const spec = this.orSpec;
+      out = out.filter((row) =>
+        spec.split(',').some((part) => {
+          const pieces = part.split('.');
+          const column = pieces[0] ?? '';
+          const value = pieces.slice(2).join('.').replace(/%/g, '');
+          return String(row[column] ?? '').toLowerCase().includes(value.toLowerCase());
+        }),
+      );
+    }
+    if (this.notNullSpec) {
+      const column = this.notNullSpec;
+      out = out.filter((row) => row[column] !== null && row[column] !== undefined);
+    }
+    this.preSliceCount = out.length;
+    if (this.rangeSpec) {
+      out = out.slice(this.rangeSpec.from, this.rangeSpec.to + 1);
+    } else if (this.limitSpec !== null) {
+      out = out.slice(0, this.limitSpec);
+    }
+    return out;
   }
 
   resolveRows(): Row[] {
@@ -113,6 +203,8 @@ export class FakeQuery implements PromiseLike<{ data: Row[] | null; error: FakeE
 
     if (this.operation === 'update') {
       const patch = (this.payload ?? {}) as Row;
+      // A second .eq on the same column is a common builder pattern here;
+      // the fake keeps every filter, so this matches existing behaviour.
       const updated = rows.filter((row) => this.matches(row));
       for (const row of updated) {
         Object.assign(row, patch, { updated_at: new Date().toISOString() });
@@ -124,7 +216,7 @@ export class FakeQuery implements PromiseLike<{ data: Row[] | null; error: FakeE
       const incoming = Array.isArray(this.payload) ? this.payload : [this.payload ?? {}];
       const created = incoming.map((row) => this.newRow(row));
       rows.push(...created);
-      return created;
+      return this.applyView(created);
     }
 
     if (this.operation === 'upsert') {
@@ -138,8 +230,9 @@ export class FakeQuery implements PromiseLike<{ data: Row[] | null; error: FakeE
         if (existing) {
           if (!this.upsertOptions.ignoreDuplicates) {
             Object.assign(existing, row, { updated_at: new Date().toISOString() });
+            saved.push(existing);
           }
-          saved.push(existing);
+          // With ignoreDuplicates, PostgREST returns only newly inserted rows.
         } else {
           const created = this.newRow(row);
           rows.push(created);
@@ -149,7 +242,7 @@ export class FakeQuery implements PromiseLike<{ data: Row[] | null; error: FakeE
       return saved;
     }
 
-    return this.sort(rows.filter((row) => this.matches(row)));
+    return this.applyView(this.sort(rows.filter((row) => this.matches(row))));
   }
 
   then<TResult1 = { data: Row[] | null; error: FakeError | null; count?: number }, TResult2 = never>(
@@ -158,7 +251,9 @@ export class FakeQuery implements PromiseLike<{ data: Row[] | null; error: FakeE
       | null,
     onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
   ): PromiseLike<TResult1 | TResult2> {
-    return Promise.resolve({ data: this.resolveRows(), error: null }).then(onfulfilled, onrejected);
+    const data = this.resolveRows();
+    const payload = this.wantCount ? { data, error: null, count: this.preSliceCount ?? data.length } : { data, error: null };
+    return Promise.resolve(payload).then(onfulfilled, onrejected) as PromiseLike<TResult1 | TResult2>;
   }
 
   async maybeSingle(): Promise<{ data: Row | null; error: FakeError | null }> {

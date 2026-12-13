@@ -25,6 +25,7 @@ const EXPECTED_ORDER = [
   '20261216000000_create_ai_study_companion.sql',
   '20261217000000_create_ai_rate_limits.sql',
   '20261218000000_fix_attempt_evaluation_transition.sql',
+  '20261219000000_create_current_affairs.sql',
 ];
 
 function migrationFiles(): string[] {
@@ -70,8 +71,15 @@ describe('migration order', () => {
   it('puts the evaluation-transition fix after the question bank', () => {
     const files = migrationFiles();
     const index = files.findIndex((name) => name.includes('fix_attempt_evaluation'));
-    expect(index).toBe(files.length - 1);
+    expect(index).toBeGreaterThan(0);
     expect(files.findIndex((name) => name.includes('create_examination_foundation'))).toBeLessThan(index);
     expect(files.findIndex((name) => name.includes('create_question_bank'))).toBeLessThan(index);
+  });
+
+  it('puts the current-affairs migration last, after profiles', () => {
+    const files = migrationFiles();
+    const index = files.findIndex((name) => name.includes('create_current_affairs'));
+    expect(index).toBe(files.length - 1);
+    expect(files.findIndex((name) => name.includes('create_profiles'))).toBeLessThan(index);
   });
 });
