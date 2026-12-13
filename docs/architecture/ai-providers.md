@@ -4,6 +4,10 @@
 adapters (Ollama and any OpenAI-compatible server) and a deterministic mock provider. No
 provider is configured by default, so nothing is simulated in production.
 
+Stage 5.2 adds the shared request limit (below). It is tested locally with fakes and on a
+local PostgreSQL engine. It is **not** tested against a real Supabase project or a real AI
+provider, and `/ai` is not browser-verified. Do not read this page as production-ready.
+
 ## Interface
 
 `services/ai/provider.ts`
@@ -32,35 +36,58 @@ A vendor error becomes an `AiProviderError` with a kind: `timeout`, `rate_limit`
    retried.
 4. It moves to the next provider on a permanent failure and reports `fallbackUsed`.
 5. It applies a per-user fixed-window limit (`AI_REQUESTS_PER_MINUTE`, default 10) through a
-   `RateLimitStore`. This is best effort, not a security control.
+   `RateLimitStore`. A store failure returns `server_error` and never calls a provider.
 6. It logs one event per attempt: provider, model, attempt number, outcome, error kind and
    the duration of that attempt. It never logs a prompt, an answer or a key.
 
-The app keeps one router per server process (`getSharedAiRouter()`), so the limit is shared
-across the requests of that process. Tests build their own router.
+The app builds one router per request (`createRequestAiRouter`). It needs the signed-in
+client, because the shared counter must run as that user. `getSharedAiRouter()` remains for
+the `/ai` page status only; it must not answer a chat request. Tests build their own router.
 
-### Rate limit in a serverless host
+### Shared rate limit (Stage 5.2)
 
-The default store (`createMemoryRateLimitStore`) keeps its counters in the memory of one
-Node process. That is correct for one long-running server. On a serverless host, every
-instance has its own memory and its own counters, so a user can get the limit once per
-instance per minute, and a cold start resets the window. The limit is then weaker than the
-configured number, and it is never a security control.
+Two stores implement one interface (`services/ai/rate-limit.ts`):
 
-The store is an injected interface, so a shared counter needs no router change:
+| Store | Mode | Shared? | Use |
+|---|---|---|---|
+| `createSupabaseRateLimitStore()` | `AI_RATE_LIMIT_STORE=supabase` (default) | Yes | Production and any serverless or multi-instance host. Needs migration 8. |
+| `createMemoryRateLimitStore()` | `AI_RATE_LIMIT_STORE=memory` | No | Tests and one long-running local server only. |
 
-```ts
-interface RateLimitStore {
-  consume(key, { limit, windowMs }): RateLimitDecision | Promise<RateLimitDecision>
-}
-// { allowed, remaining, resetAt }
+The database store calls `consume_ai_rate_limit(p_user_id, p_limit, p_window_seconds)` in
+`public.ai_rate_limits` (migration `20261217000000_create_ai_rate_limits.sql`). One statement
+inserts or increments one row keyed on `(user_id, window_start)` with `where hits < p_limit`,
+so the row locks and a second request sees the new count. There is no read-then-write pair.
 
-createAiRouter(config, { rateLimitStore: mySharedStore })
-```
+Access rules in that migration:
 
-A correct shared store needs a shared service, for example a Postgres table with one row per
-user and window, or a Redis counter. No such service is connected, so the deployed limit is
-not yet verified. Do not describe the per-process limit as a security control.
+- `ai_rate_limits` has row-level security on, no policy, and no grant to `anon` or
+  `authenticated`. A signed-in browser cannot read or write a counter row.
+- `consume_ai_rate_limit` is executable by `authenticated` only. It refuses a caller with no
+  `auth.uid()` and refuses any `p_user_id` other than the caller's own id.
+- `purge_ai_rate_limits` is executable by `service_role` only. The migration does not schedule
+  it; a scheduled job must call it.
+- No prompt, answer, key or study content is stored. Only a user id, a window start and a count.
+
+Cleanup: a successful consume deletes that user's rows older than two windows. `purge` deletes
+rows older than the given age (minimum 60 seconds). Expired rows therefore do not grow without
+limit, but a user who never returns can leave rows until a purge job runs.
+
+Failure behaviour: if the database store cannot be reached, or the database returns an error,
+or the reply is malformed, the store throws `RateLimitStoreError`. The router returns
+`server_error` (HTTP 500) and does not call a provider. The limit is never silently disabled,
+and there is no quiet fall back to memory. With `AI_RATE_LIMIT_STORE=memory` the refusal rule
+is the same, but the count is per process and is not shared.
+
+Mode reporting: `describeAiConfig()` and `GET /api/v1/ai/status` return
+`rateLimitStoreKind` (`memory` or `supabase`) and `rateLimitShared` (true only for `supabase`).
+They return no key, no base URL and no counter value.
+
+### Rate limit in a serverless host (old note, superseded)
+
+The memory store keeps its counters in the memory of one Node process. That is correct for one
+long-running server. On a serverless host, every instance has its own memory and its own
+counters, so a user can get the limit once per instance per minute, and a cold start resets the
+window. Use the database store in that case. Do not describe a per-process limit as shared.
 
 ## Configuration
 
@@ -78,7 +105,12 @@ All server side. No key is ever read in browser code.
 | `AI_MAX_OUTPUT_TOKENS` | Output ceiling per answer. |
 | `AI_CONTEXT_MAX_CHARS` | Retrieved source text ceiling. |
 | `AI_REQUEST_RETRIES` | Retries per provider on a transient failure. |
-| `AI_REQUESTS_PER_MINUTE` | Per-user request limit in one process. |
+| `AI_REQUESTS_PER_MINUTE` | Per-user request limit in one minute. |
+| `AI_RATE_LIMIT_STORE` | `supabase` (default, shared) or `memory` (per process, tests only). |
+
+Production requirements for the shared limit: apply migration 8 to the Lokshewa project, then
+leave `AI_RATE_LIMIT_STORE=supabase` (or unset). The app needs no service-role key for this:
+the counter runs as the signed-in user through the publishable key and the request cookies.
 
 ## Free-first rules
 

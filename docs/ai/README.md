@@ -27,12 +27,15 @@ browser session.
 ## What needs a database first
 
 Run `supabase/migrations/20261216000000_create_ai_study_companion.sql` once on the new
-Lokshewa project, after the six earlier migrations. It adds six tables:
+Lokshewa project, after the six earlier migrations, then
+`supabase/migrations/20261217000000_create_ai_rate_limits.sql`. They add six AI tables
+plus one private rate-limit table:
 
 `ai_conversations`, `ai_messages`, `ai_message_citations`, `ai_memories`,
-`ai_generated_questions`, `ai_content_chunks`.
+`ai_generated_questions`, `ai_content_chunks`, and `ai_rate_limits`.
 
-Then the expected structure is 36 tables with row-level security and 95 policies in `public`.
+Then the expected structure is 37 tables with row-level security and 95 policies in `public`
+(`ai_rate_limits` and `question_version_keys` have no policy by design).
 
 Nothing else is pending in the database. No vector extension is needed: retrieval uses
 keyword scoring, and an optional JSON embedding column is ready for a later upgrade.
@@ -113,5 +116,5 @@ ownership and the SQL shape. They use an in-memory database and a fake provider.
   approved). See [../architecture/object-storage.md](../architecture/object-storage.md).
 - Confirm the paged UI in a browser once a project and an account exist.
 - Optional: an embedding provider and a vector index.
-- Optional: a shareable rate-limit store if the app moves to a serverless host. The default
-  store counts in one process.
+- The shared database rate-limit store (Stage 5.2) needs migration 8 and a real-project
+  check. Locally it is tested with fakes and on a local PostgreSQL engine only.

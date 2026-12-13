@@ -62,7 +62,7 @@ Notes:
 - No extra extension is needed. `gen_random_uuid()` is built in to PostgreSQL 13 and newer.
 - The `auth` and `storage` schemas exist in every project. Migration 4 uses them.
 
-## 3. Apply the seven migrations
+## 3. Apply the eight migrations
 
 There is no Supabase CLI config and no linked project in this repository.
 Apply each file by hand in **SQL Editor**, in name order, one file at a time:
@@ -74,6 +74,7 @@ Apply each file by hand in **SQL Editor**, in name order, one file at a time:
 5. `supabase/migrations/20261214000000_create_question_bank.sql`
 6. `supabase/migrations/20261215000000_create_omr_examination_tables.sql`
 7. `supabase/migrations/20261216000000_create_ai_study_companion.sql`
+8. `supabase/migrations/20261217000000_create_ai_rate_limits.sql`
 
 Each file must end with "Success. No rows returned". A red error means stop.
 Do not run a file a second time: `create policy` fails on a policy that already exists.
@@ -86,7 +87,7 @@ Rules and the full check list: [migrations.md](migrations.md).
 Run in **SQL Editor**:
 
 ```sql
--- 36 tables with row-level security on.
+-- 37 tables with row-level security on.
 select count(*) as tables, count(*) filter (where relrowsecurity) as with_rls
 from pg_class c
 join pg_namespace n on n.oid = c.relnamespace
@@ -129,8 +130,9 @@ order by table_name, grantee;
 
 Expected:
 
-- `tables = 36` and `with_rls = 36`.
-- `public` has 95 policies, `storage` has 3.
+- `tables = 37` and `with_rls = 37`.
+- `public` has 95 policies, `storage` has 3. The count stays 95: `ai_rate_limits` has no
+  policy by design, and `question_version_keys` has none either.
 - `paper-1` has the status `draft`; `paper-2` and `paper-3` have the status `reserved`.
 - The `documents` bucket is not public and has a 20 MB object limit.
 - Every content count is 0.
@@ -141,6 +143,10 @@ Expected:
 ```bash
 cp .env.example apps/web/.env.local
 ```
+
+For the shared AI request limit, leave `AI_RATE_LIMIT_STORE` unset (the default is the
+shared database store) or set it to `supabase`. Set it to `memory` only for a local test
+with one server process. See [../architecture/ai-providers.md](../architecture/ai-providers.md).
 
 Edit `apps/web/.env.local`. Keep only names and values from the new project:
 

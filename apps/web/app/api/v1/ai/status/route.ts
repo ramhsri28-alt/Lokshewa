@@ -1,4 +1,4 @@
-import { getSharedAiRouter } from '@services/ai/router';
+import { createRequestAiRouter } from '@services/ai/router';
 import { jsonOk, noStore } from '@/lib/api/responses';
 import { requireApiUser } from '@/lib/api/authenticated';
 
@@ -11,6 +11,6 @@ export async function GET(): Promise<Response> {
   const auth = await requireApiUser();
   if (!auth.ok) return auth.response;
 
-  const router = getSharedAiRouter();
+  const router = createRequestAiRouter({ getClient: () => auth.supabase });
   return noStore(jsonOk(router.describe()));
 }

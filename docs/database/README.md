@@ -1,6 +1,6 @@
 # Database
 
-**State** Seven migrations and thirty-six tables exist as SQL, plus one private storage
+**State** Eight migrations and thirty-seven tables exist as SQL, plus one private storage
 bucket. Nothing is applied automatically and no remote project is linked from this
 repository. The examination tables are empty of syllabus content and configuration values,
 the document tables are empty until a user uploads a file, the question tables are empty
@@ -46,6 +46,7 @@ until the owner writes a question, and the AI tables are empty until a user asks
 | `public.ai_memories` | `id`, `user_id`, `category`, `content`, `content_key`, `confidence`, `verified`, `status`, `source_reference`, `source_document_id`, `last_confirmed_at`, timestamps | Inspectable AI memory |
 | `public.ai_generated_questions` | `id`, `user_id`, `document_id`, `page_numbers`, `stem`, `options`, `correct_positions`, `explanation`, `status`, `origin`, `provider`, `model`, timestamps | Draft question. Never an official question |
 | `public.ai_content_chunks` | `id`, `user_id`, `source_type`, `source_id`, `document_id`, `page_number`, `chunk_index`, `content`, `content_hash`, nullable `embedding` (jsonb), `embedding_model`, `embedding_dimensions` | Optional retrieval index |
+| `public.ai_rate_limits` | `user_id` (uuid, PK part, → `profiles.id`), `window_start` (timestamptz, PK part), `hits`, `created_at` | Private AI request counter. No client grant, no policy |
 
 Storage: a private bucket `documents` with a 20 MB object limit, reached only through
 `services/storage` and owner-scoped bucket policies.
@@ -90,6 +91,10 @@ profile makes a preferences row.
   no update grant and no update policy: a stored turn is append-only. An active memory is
   unique per user, category and normalised text. `ai_generated_questions.origin` is fixed to
   `ai_generated`, and no AI row is ever inserted into `questions`.
+- `ai_rate_limits` has row-level security on, no policy and no grant to any client role.
+  `consume_ai_rate_limit()` is the only client path: it is executable by `authenticated`,
+  keys the row on `auth.uid()` and refuses any other user id. `purge_ai_rate_limits()` is
+  executable by `service_role` only and is not scheduled by the migration.
 
 Details: [../documents/README.md](../documents/README.md),
 [../examination/domain-model.md](../examination/domain-model.md),

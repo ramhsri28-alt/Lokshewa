@@ -75,7 +75,8 @@ export function createOllamaProvider(options: OllamaOptions): AiProvider {
         }
 
         const payload = (await readJson(response)) as OllamaResponse | null;
-        const text = textOrNull(payload?.message?.content);
+        const rawText = payload?.message?.content;
+        const text = typeof rawText === 'string' ? textOrNull(rawText) : null;
         if (!text) {
           throw new AiProviderError('bad_request', 'The Ollama server returned no text.', 'ollama');
         }

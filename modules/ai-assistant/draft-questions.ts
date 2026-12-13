@@ -137,6 +137,7 @@ export async function generateDraftQuestions(
 
   const retrieval = await retrieveContext(input.client, input.userId, input.topic, {
     documentId: input.documentId,
+    contextMaxChars: input.router.config.contextMaxChars,
   });
   if (retrieval.error) return { data: null, error: retrieval.error };
 

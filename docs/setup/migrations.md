@@ -25,6 +25,8 @@ files never share a prefix (a unit test checks this).
 | `20261213000000_create_document_library.sql` | `documents`, `document_pages`, `document_processing_sections`, `document_chapters`, `document_sections`, `study_notes`, `study_note_sources`; RLS; private `documents` storage bucket and its policies; approved-note immutability trigger |
 | `20261214000000_create_question_bank.sql` | `questions`, `question_options`, `question_versions`, `question_version_keys`, `question_sources`, `question_tags`, `question_reviews`, `practice_attempt_results`; RLS and policies; four security-definer functions; the attempt extension (`mode`, counts, penalty, duration, nullable `configuration_id`) |
 | `20261215000000_create_omr_examination_tables.sql` | `examination_omr_sheets`, `examination_omr_scans`, `examination_omr_detections`, `examination_omr_corrections`; minimum grants (select, insert only; corrections are append-only); eight per-action ownership policies |
+| `20261216000000_create_ai_study_companion.sql` | `ai_conversations`, `ai_messages`, `ai_message_citations`, `ai_memories`, `ai_generated_questions`, `ai_content_chunks`; RLS and owner policies; messages are append-only for the client |
+| `20261217000000_create_ai_rate_limits.sql` | `ai_rate_limits` (PK `user_id` + `window_start`); RLS on, no policy, no client grant; `consume_ai_rate_limit()` for `authenticated`; `purge_ai_rate_limits()` for `service_role` only |
 
 The examination migration adds structure only. It inserts no syllabus version, no subject,
 no chapter, no topic, no configuration value and no question. Paper II and Paper III are
@@ -80,7 +82,8 @@ where schemaname = 'storage' and tablename = 'objects'
 order by policyname;
 ```
 
-Expected: `relrowsecurity = true` on all thirty-six tables, 95 policies in `public` and 3 on
+Expected: `relrowsecurity = true` on all thirty-seven tables, 95 policies in `public` (the
+new `ai_rate_limits` table has none by design) and 3 on
 `storage.objects`, and three paper rows where `paper-2` and `paper-3` have the status
 `reserved`. The `documents` bucket exists with `public = false` and a 20 MB limit. No row is
 expected in `syllabus_versions`, `examination_configurations`, `documents`, `document_pages`,
@@ -112,6 +115,18 @@ append-only behaviour, and cross-user isolation. It never touches a network data
 ```bash
 npm i --no-save @electric-sql/pglite   # one-time; not a project dependency
 node scripts/validate-omr-postgres.mjs
+```
+
+## Validate the shared rate-limit migration on a disposable database
+
+`scripts/validate-rate-limits-postgres.mjs` runs all eight migrations against a real PostgreSQL 17
+engine (PGlite, in memory) and checks the table count (37, all with RLS on), the policy
+count (95), the function grants, the atomic limit, per-user isolation, refusal of another
+user id, and denial of direct table access. It never touches a network database.
+
+```bash
+npm i --no-save @electric-sql/pglite   # one-time; not a project dependency
+node scripts/validate-rate-limits-postgres.mjs
 ```
 
 The migrations are applied once each, in name order, matching this repository's workflow.

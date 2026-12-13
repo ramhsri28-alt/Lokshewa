@@ -71,7 +71,10 @@ export function createOpenAiCompatibleProvider(options: OpenAiCompatibleOptions)
 
         const payload = (await readJson(response)) as ChatCompletionResponse | null;
         const choice = payload?.choices?.[0];
-        const text = textOrNull(choice?.message?.content);
+        const rawText = choice?.message?.content;
+        // Some servers return content as parts. Only a plain string is safe
+        // to accept here; anything else is treated as no answer.
+        const text = typeof rawText === 'string' ? textOrNull(rawText) : null;
         if (!text) {
           throw new AiProviderError(
             'bad_request',

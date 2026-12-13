@@ -1,5 +1,5 @@
 import { answerQuestion } from '@modules/ai-assistant';
-import { getSharedAiRouter } from '@services/ai/router';
+import { createRequestAiRouter } from '@services/ai/router';
 import { chatRequestSchema } from '@shared/schemas/ai';
 import { jsonError, jsonOk, noStore, statusForError } from '@/lib/api/responses';
 import { requireApiUser } from '@/lib/api/authenticated';
@@ -24,7 +24,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const result = await answerQuestion({
     client: auth.supabase,
-    router: getSharedAiRouter(),
+    router: createRequestAiRouter({ getClient: () => auth.supabase }),
     userId: auth.user.id,
     message: parsed.data.message,
     conversationId: parsed.data.conversationId,

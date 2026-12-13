@@ -121,6 +121,7 @@ export async function answerQuestion(input: AnswerQuestionInput): Promise<ApiRes
   // Retrieval and memory
   const retrieval = await retrieveContext(input.client, input.userId, message, {
     documentId: input.documentId ?? null,
+    contextMaxChars: input.router.config.contextMaxChars,
   });
   if (retrieval.error) return { data: null, error: retrieval.error };
 

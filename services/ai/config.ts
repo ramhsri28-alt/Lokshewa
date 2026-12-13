@@ -30,6 +30,8 @@ export interface AiConfig {
   contextMaxChars: number;
   retries: number;
   requestsPerMinute: number;
+  /** Which request-limit store the app uses. Names only, never a value. */
+  rateLimitStoreKind: 'memory' | 'supabase';
   isProduction: boolean;
   allowMock: boolean;
   problems: string[];
@@ -121,6 +123,12 @@ export function parseAiConfig(source: AiEnvSource = process.env): AiConfig {
       AI_LIMITS.requestsPerMinute,
       120,
     ),
+    // Default: shared database store. Tests force the memory store with
+    // AI_RATE_LIMIT_STORE=memory. The status API reports the active mode.
+    rateLimitStoreKind:
+      (source.AI_RATE_LIMIT_STORE ?? 'supabase').trim().toLowerCase() === 'memory'
+        ? 'memory'
+        : 'supabase',
     isProduction,
     allowMock,
     problems,
@@ -180,6 +188,8 @@ export function describeAiConfig(config: AiConfig): {
   isMock: boolean;
   timeoutMs: number;
   requestsPerMinute: number;
+  rateLimitStoreKind: 'memory' | 'supabase';
+  rateLimitShared: boolean;
   problems: string[];
   message: string;
 } {
@@ -192,6 +202,8 @@ export function describeAiConfig(config: AiConfig): {
     isMock,
     timeoutMs: config.timeoutMs,
     requestsPerMinute: config.requestsPerMinute,
+    rateLimitStoreKind: config.rateLimitStoreKind,
+    rateLimitShared: config.rateLimitStoreKind === 'supabase',
     problems: [...config.problems],
     message: !config.enabled
       ? 'No AI provider is configured. The study companion is off. Nothing is simulated.'

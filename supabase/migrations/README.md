@@ -1,6 +1,6 @@
 # supabase/migrations
 
-**State** Seven files. They build the whole schema from an empty database.
+**State** Eight files. They build the whole schema from an empty database.
 
 ## Naming
 
@@ -18,14 +18,14 @@ one. A file generated from today's clock (`supabase migration new`) would theref
 prefix that sorts *before* the question bank, the OMR tables and the AI tables, and a fresh
 build would run it too early. When the clock has not caught up, rename the generated file to
 a prefix above the highest existing one before you commit it,
-for example `20261217000000_...`.
+for example `20261218000000_...`.
 
 `tests/unit/database/migration-order.test.ts` fails when the sorted list stops matching the
 dependency order. That turns a silent order break into a test error.
 
-The `20261216` name itself is correct as it stands: it is the highest prefix, and it must run
-after the document library, the question bank and the OMR tables that it references. Only a
-future migration needs care.
+The `20261216` and `20261217` names themselves are correct as they stand: they are the
+current highest prefixes, and the rate-limit migration must run after `public.profiles`,
+which it references. Only a future migration needs care.
 
 ## Order
 
@@ -36,6 +36,7 @@ future migration needs care.
 5. `20261214000000_create_question_bank.sql`
 6. `20261215000000_create_omr_examination_tables.sql`
 7. `20261216000000_create_ai_study_companion.sql`
+8. `20261217000000_create_ai_rate_limits.sql`
 
 ## Rules
 

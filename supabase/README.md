@@ -1,11 +1,11 @@
 # supabase
 
-**State** Seven migrations and thirty-six tables exist as SQL. No project is linked and no
+**State** Eight migrations and thirty-seven tables exist as SQL. No project is linked and no
 credential is stored here.
 
 | Folder | Holds | State |
 |---|---|---|
-| `migrations/` | Forward-only SQL migrations | 6 files |
+| `migrations/` | Forward-only SQL migrations | 8 files |
 | `seed/` | Local test fixtures only | Empty |
 
 Apply them to a new, empty project only. Procedure:
@@ -24,6 +24,8 @@ belongs to another application.
 | `20261213000000_create_document_library.sql` | documents, pages, sections, chapters, study notes; RLS; private `documents` bucket |
 | `20261214000000_create_question_bank.sql` | questions, options, versions, answer keys, sources, tags, reviews, practice results; secure functions |
 | `20261215000000_create_omr_examination_tables.sql` | OMR sheets, scans, detections, corrections; select and insert only |
+| `20261216000000_create_ai_study_companion.sql` | AI conversations, messages, citations, memories, generated questions, content chunks; RLS |
+| `20261217000000_create_ai_rate_limits.sql` | `ai_rate_limits` counter, `consume_ai_rate_limit()`, `purge_ai_rate_limits()` (service_role only) |
 
 Apply them by hand in the Supabase SQL Editor, in name order. Checks:
 [../docs/setup/migrations.md](../docs/setup/migrations.md).

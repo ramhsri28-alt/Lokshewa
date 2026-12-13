@@ -2,6 +2,12 @@ import type { ApiError, ApiErrorCode, ApiResult } from '../../shared/types/api';
 import type { AiErrorKind, AiGeneratedText, AiPromptMessage, AiTokenUsage } from '../../shared/types/ai';
 import { describeAiConfig, parseAiConfig, type AiConfig } from './config';
 import {
+  createMemoryRateLimitStore,
+  createSupabaseRateLimitStore,
+  RateLimitStoreError,
+  type RateLimitStore,
+} from './rate-limit';
+import {
   AiProviderError,
   messageForKind,
   type AiGenerateRequest,
@@ -56,6 +62,7 @@ export interface AiLogEvent {
 export interface AiRouter {
   config: AiConfig;
   providers: readonly AiProvider[];
+  rateLimitStore: RateLimitStore;
   generate(request: AiRouterRequest): Promise<ApiResult<AiRouterResult>>;
   describe(): ReturnType<typeof describeAiConfig>;
 }
@@ -65,7 +72,13 @@ export interface AiRouterOptions {
   log?: (event: AiLogEvent) => void;
   now?: () => number;
   fetchImpl?: typeof fetch;
-  /** Defaults to a process-local store. A shared store can be injected. */
+  /**
+   * The store to use when the caller does not inject one.
+   * `memory` is for tests and one long-running server only. `supabase`
+   * needs a client per request, so the web layer builds a router per
+   * request with `createRequestAiRouter`. A store failure is refused as
+   * `server_error`; it never counts as allowed.
+   */
   rateLimitStore?: RateLimitStore;
 }
 
@@ -84,72 +97,20 @@ export function createProvidersForConfig(config: AiConfig): AiProvider[] {
   });
 }
 
-export interface RateLimitDecision {
-  allowed: boolean;
-  /** Requests left in the current window. */
-  remaining: number;
-  /** When the window ends, as a millisecond timestamp. */
-  resetAt: number;
-}
-
 /**
- * The rate-limit surface a router uses.
- *
- * The default store is process memory. That is correct for one long-running
- * server process and NOT a shared limit: a serverless host runs many instances,
- * each with its own memory, so a user gets `limit` requests per instance per
- * minute. A correct shared limit needs a store backed by a shared service (for
- * example a Postgres table or a Redis counter). Such a store implements this
- * interface and is passed as `rateLimitStore`; no router code changes. A store
- * may answer asynchronously.
+ * Re-exported so existing imports from `./router` keep working.
+ * The definitions now live in `./rate-limit`.
  */
-export interface RateLimitStore {
-  consume(
-    key: string,
-    options: { limit: number; windowMs: number },
-  ): RateLimitDecision | Promise<RateLimitDecision>;
-}
-
-/** A store that answers at once, so a caller can read the decision directly. */
-export interface SynchronousRateLimitStore extends RateLimitStore {
-  consume(
-    key: string,
-    options: { limit: number; windowMs: number },
-  ): RateLimitDecision;
-}
-
-/** A small fixed-window limiter. Per process, best effort, never a security control. */
-export function createMemoryRateLimitStore(
-  options: { now?: () => number } = {},
-): SynchronousRateLimitStore {
-  const hits = new Map<string, number[]>();
-  const now = options.now ?? (() => Date.now());
-
-  return {
-    consume(key, { limit, windowMs }) {
-      const at = now();
-      const recent = (hits.get(key) ?? []).filter((time) => at - time < windowMs);
-      if (recent.length >= limit) {
-        hits.set(key, recent);
-        return { allowed: false, remaining: 0, resetAt: (recent[0] ?? at) + windowMs };
-      }
-      recent.push(at);
-      hits.set(key, recent);
-      return { allowed: true, remaining: Math.max(0, limit - recent.length), resetAt: at + windowMs };
-    },
-  };
-}
-
-/** Boolean wrapper kept for callers that only need the decision. */
-export function createUserRateLimiter(options: {
-  limit: number;
-  windowMs: number;
-  now?: () => number;
-}): (key: string) => boolean {
-  const store = createMemoryRateLimitStore({ now: options.now });
-  return (key: string) =>
-    store.consume(key, { limit: options.limit, windowMs: options.windowMs }).allowed;
-}
+export {
+  createMemoryRateLimitStore,
+  createSupabaseRateLimitStore,
+  createUserRateLimiter,
+  RateLimitStoreError,
+  type RateLimitDecision,
+  type RateLimitStore,
+  type SupabaseRateLimitStoreOptions,
+  type SynchronousRateLimitStore,
+} from './rate-limit';
 
 function errorCodeFor(kind: AiErrorKind): ApiErrorCode {
   if (kind === 'timeout') return 'ai_timeout';
@@ -173,16 +134,34 @@ export function createAiRouter(config: AiConfig, options: AiRouterOptions = {}):
   return {
     config,
     providers: usable,
+    rateLimitStore,
     describe: () => describeAiConfig(config),
 
     async generate(request: AiRouterRequest): Promise<ApiResult<AiRouterResult>> {
       if (!config.enabled || usable.length === 0) {
         return { data: null, error: toApiError('provider_not_configured') };
       }
-      const decision = await rateLimitStore.consume(request.userId, {
-        limit: config.requestsPerMinute,
-        windowMs: 60_000,
-      });
+      let decision;
+      try {
+        decision = await rateLimitStore.consume(request.userId, {
+          limit: config.requestsPerMinute,
+          windowMs: 60_000,
+        });
+      } catch (error) {
+        if (error instanceof RateLimitStoreError) {
+          // A shared store that cannot be reached refuses the request. It must
+          // never silently allow the request, and it must never fall back to a
+          // weaker local count without saying so.
+          return {
+            data: null,
+            error: {
+              code: 'server_error',
+              message: 'The request limit could not be checked. Try again in a moment.',
+            },
+          };
+        }
+        throw error;
+      }
       if (!decision.allowed) {
         return {
           data: null,
@@ -273,21 +252,71 @@ export function createAiRouter(config: AiConfig, options: AiRouterOptions = {}):
   };
 }
 
-/** A router with nothing configured. Development falls back to the mock provider. */
+/**
+ * A router with nothing configured. Development falls back to the mock provider.
+ *
+ * The default store follows `AI_RATE_LIMIT_STORE`: `memory` for tests and one
+ * long-running server, `supabase` for a shared count across instances. The
+ * Supabase store here has no request client, so any request on this router with
+ * the Supabase store is refused, not allowed. Request routes must pass the
+ * signed-in client (see `createRequestAiRouter`).
+ */
 export function createDefaultAiRouter(
   source: Record<string, string | undefined> = process.env,
   options: AiRouterOptions = {},
 ): AiRouter {
-  return createAiRouter(parseAiConfig(source), options);
+  const config = parseAiConfig(source);
+  if (!options.rateLimitStore && config.rateLimitStoreKind === 'supabase') {
+    const unavailable: RateLimitStore = {
+      kind: 'supabase',
+      shared: true,
+      consume() {
+        throw new RateLimitStoreError(
+          'The shared rate limit needs the signed-in request client.',
+        );
+      },
+    };
+    return createAiRouter(config, { ...options, rateLimitStore: unavailable });
+  }
+  return createAiRouter(config, options);
 }
 
 let sharedRouter: AiRouter | null = null;
 
 /**
- * One router for the running server process, so the per-user rate limit covers
- * more than a single request. Tests build their own router instead.
+ * One router per server process, for the `/ai` page status only.
+ * Request routes must use `createRequestAiRouter` so the shared limit runs
+ * as the signed-in user. Tests build their own router.
  */
 export function getSharedAiRouter(): AiRouter {
   sharedRouter ??= createDefaultAiRouter();
   return sharedRouter;
+}
+
+/**
+ * A router for one signed-in request.
+ *
+ * The shared store gets a factory that returns the request's own client, so
+ * the counter runs as that user and the database refuses any other id. With
+ * `AI_RATE_LIMIT_STORE=memory` the store is process memory and the refusal on
+ * failure still applies.
+ */
+export function createRequestAiRouter(options: {
+  getClient: () => Promise<import('@supabase/supabase-js').SupabaseClient> | import('@supabase/supabase-js').SupabaseClient;
+  source?: Record<string, string | undefined>;
+  providers?: AiRouterOptions['providers'];
+  log?: AiRouterOptions['log'];
+  fetchImpl?: AiRouterOptions['fetchImpl'];
+}): AiRouter {
+  const config = parseAiConfig(options.source ?? process.env);
+  const rateLimitStore =
+    config.rateLimitStoreKind === 'supabase'
+      ? createSupabaseRateLimitStore({ getClient: options.getClient })
+      : createMemoryRateLimitStore();
+  return createAiRouter(config, {
+    providers: options.providers,
+    log: options.log,
+    fetchImpl: options.fetchImpl,
+    rateLimitStore,
+  });
 }
