@@ -67,6 +67,15 @@ AI_OPENAI_API_KEY=...
 AI_OPENAI_MODEL=your-model
 ```
 
+**Owner settings on the website (Way A).** The owner can also save the server address,
+model name and API key on **Settings → AI provider (owner only)**. The values are stored
+in `public.ai_owner_settings` (migration `20261221000000`). Only the owner account can
+read or change the row. The key is stored in plain text in this project's database and
+is never shown on the website or returned by an API route. `modules/ai-settings/resolve.ts`
+uses the saved row before env values, so AI chat, draft questions and news summaries
+work at once with no Vercel secret and no new deploy. With no saved row, env behaviour
+is unchanged.
+
 A laptop Ollama instance is not reachable from a deployed website. Use an address the server
 can reach. See [../architecture/ai-providers.md](../architecture/ai-providers.md).
 
@@ -118,9 +127,12 @@ ownership and the SQL shape. They use an in-memory database and a fake provider.
 
 ## Still open
 
-- Configure a real provider (`AI_*` variables in Freebuff Project Secrets) and verify
-  it live. Until then a non-production run uses the labelled mock provider only, and
-  production refuses the mock and returns `provider_not_configured` (503).
+- Configure a real provider (owner Settings form, or `AI_*` variables in Freebuff
+  Project Secrets) and verify it live with a rotated key. The key pasted in chat
+  on 2026-12-14 is exposed and must be deleted in Google AI Studio; it was not used.
+  Until a real provider is saved, a non-production run uses the labelled mock
+  provider only, and production refuses the mock and returns
+  `provider_not_configured` (503).
 - Verify the signed-in `/ai` page in a normal browser at 375px and 1280px. The
   Freebuff preview blocks sign-in submission (`Invalid Server Actions request`,
   forwarded-host mismatch), so this remains unverified; the API paths are verified.

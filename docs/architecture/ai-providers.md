@@ -41,8 +41,22 @@ A vendor error becomes an `AiProviderError` with a kind: `timeout`, `rate_limit`
    the duration of that attempt. It never logs a prompt, an answer or a key.
 
 The app builds one router per request (`createRequestAiRouter`). It needs the signed-in
-client, because the shared counter must run as that user. `getSharedAiRouter()` remains for
-the `/ai` page status only; it must not answer a chat request. Tests build their own router.
+client, because the shared counter must run as that user. Tests build their own router.
+
+### Owner settings from the website (Way A)
+
+The owner can save an AI provider on the website Settings page. The values go to
+`public.ai_owner_settings` (migration `20261221000000`). Fields: server address, model
+name, API key. Row-level security allows read/write only when `user_id = auth.uid()` and
+`is_app_owner()`. `anon` gets nothing. No delete grant is given to `authenticated`.
+
+`modules/ai-settings/resolve.ts` builds the env source per request: a saved owner row wins
+over env values for `AI_OPENAI_BASE_URL`, `AI_OPENAI_API_KEY`, `AI_OPENAI_MODEL` and sets
+`AI_PROVIDER=openai_compatible`. With no row, env values are used unchanged (mock in
+development, off in production). Only the owner account can read the row, so only the owner
+gets a working provider from a saved key. `describe()` returns no key and no base URL.
+The key is stored in plain text in this project's database. That is the chosen trade-off
+for same-day use without a Vercel token or a new deploy. It is not encrypted.
 
 ### Shared rate limit (Stage 5.2)
 

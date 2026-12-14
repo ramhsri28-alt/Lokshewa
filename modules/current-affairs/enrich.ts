@@ -2,7 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ApiResult } from '../../shared/types/api';
 import type { NewsArticle } from '../../shared/types/current-affairs';
 import { getNewsArticle, updateArticleAiSummary } from '../../services/database/news-repository';
-import { createRequestAiRouter, type AiRouter } from '../../services/ai/router';
+import { createOwnerAwareAiRouter } from '../ai-settings/resolve';
+import type { AiRouter } from '../../services/ai/router';
 import { stripToText } from './url-security';
 
 /**
@@ -53,9 +54,8 @@ export async function enrichArticle(
   articleId: string,
   router?: AiRouter,
 ): Promise<ApiResult<EnrichResult>> {
-  const activeRouter = router ?? createRequestAiRouter({
-    getClient: () => supabase,
-  });
+  const activeRouter =
+    router ?? (await createOwnerAwareAiRouter({ supabase, userId }));
 
   const onlyMock = activeRouter.providers.length > 0 && activeRouter.providers.every((p) => p.isMock);
   if (!activeRouter.config.enabled || activeRouter.providers.length === 0 || onlyMock) {

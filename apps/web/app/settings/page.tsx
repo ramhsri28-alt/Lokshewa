@@ -1,9 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ConfigError } from '@services/config/env';
+import { getAiOwnerSettings } from '@services/database/ai-settings-repository';
+import { isAppOwner } from '@services/database/news-repository';
 import { getPreferences, getProfile } from '@services/database/profiles-repository';
 import { DEFAULT_LANGUAGE, DEFAULT_TIMEZONE, ROUTES } from '@shared/constants/app';
 import { SignOutForm } from '@/components/auth/sign-out-form';
+import { AiProviderForm } from '@/components/settings/ai-provider-form';
 import { SettingsForm } from '@/components/settings/settings-form';
 import { ConfigNotice } from '@/components/ui/config-notice';
 import { requireUser } from '@/lib/auth/require-user';
@@ -21,12 +24,16 @@ export default async function SettingsPage() {
   }
 
   const supabase = await createServerSupabaseClient();
-  const [profileResult, preferencesResult] = await Promise.all([
+  const [profileResult, preferencesResult, ownerResult, aiSettingsResult] = await Promise.all([
     getProfile(supabase, user.id),
     getPreferences(supabase, user.id),
+    isAppOwner(supabase),
+    getAiOwnerSettings(supabase, user.id),
   ]);
   const profile = profileResult.data;
   const preferences = preferencesResult.data;
+  const isOwner = ownerResult.data === true;
+  const aiSettings = aiSettingsResult.data;
 
   return (
     <div className="space-y-6">
@@ -65,6 +72,24 @@ export default async function SettingsPage() {
           />
         </div>
       </section>
+
+      {isOwner ? (
+        <section className="rounded-md border border-slate-200 bg-white p-4">
+          <h2 className="text-base font-semibold text-slate-900">AI provider (owner only)</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Paste your Gemini key here. The AI will use it at once. You do not need to add
+            secrets in Vercel for this.
+          </p>
+          <div className="mt-3">
+            <AiProviderForm
+              baseUrl={aiSettings?.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta/openai'}
+              model={aiSettings?.model ?? ''}
+              hasKey={Boolean(aiSettings?.apiKey)}
+              updatedAt={aiSettings?.updatedAt ?? null}
+            />
+          </div>
+        </section>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
         <Link href={ROUTES.dashboard} className="text-sm">

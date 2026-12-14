@@ -2,7 +2,13 @@
 
 import { revalidatePath } from 'next/cache';
 import { ConfigError } from '@services/config/env';
+import {
+  getAiOwnerSettings,
+  saveAiOwnerSettings,
+} from '@services/database/ai-settings-repository';
+import { aiOwnerSettingsSchema } from '@shared/schemas/ai-settings';
 import { updateProfileDisplayName, updatePreferences } from '@services/database/profiles-repository';
+import { isAppOwner } from '@services/database/news-repository';
 import { settingsUpdateSchema } from '@shared/schemas/preferences';
 import { toFieldErrors } from '@shared/schemas/auth';
 import { ROUTES } from '@shared/constants/app';
@@ -58,6 +64,72 @@ export async function updateSettingsAction(
     revalidatePath(ROUTES.settings);
     revalidatePath(ROUTES.dashboard);
     return { status: 'success', message: 'Saved.' };
+  } catch (error) {
+    if (error instanceof ConfigError) return CONFIG_ERROR_STATE;
+    return { status: 'error', code: 'server_error', message: 'Saving failed. Try again.' };
+  }
+}
+
+/**
+ * Save the owner AI provider settings. Owner only.
+ *
+ * The user id comes from the verified session, never from the form.
+ * The key is never returned to the browser. An empty key field keeps the
+ * previously saved key when one exists.
+ */
+export async function saveAiProviderAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const user = await requireUser(ROUTES.settings);
+
+  try {
+    const supabase = await createServerSupabaseClient();
+
+    const owner = await isAppOwner(supabase);
+    if (owner.error) {
+      return { status: 'error', code: owner.error.code, message: owner.error.message };
+    }
+    if (!owner.data) {
+      return {
+        status: 'error',
+        code: 'forbidden',
+        message: 'Only the owner account can save AI settings.',
+      };
+    }
+
+    const rawKey = (formData.get('apiKey') ?? '').toString().trim();
+    let apiKey = rawKey;
+    if (!apiKey) {
+      const existing = await getAiOwnerSettings(supabase, user.id);
+      if (existing.error) {
+        return { status: 'error', code: existing.error.code, message: existing.error.message };
+      }
+      apiKey = existing.data?.apiKey ?? '';
+    }
+
+    const parsed = aiOwnerSettingsSchema.safeParse({
+      baseUrl: (formData.get('baseUrl') ?? '').toString().trim(),
+      model: (formData.get('model') ?? '').toString().trim(),
+      apiKey,
+    });
+
+    if (!parsed.success) {
+      return {
+        status: 'error',
+        code: 'invalid_input',
+        message: 'Check the form values and try again.',
+        details: toFieldErrors(parsed.error),
+      };
+    }
+
+    const saved = await saveAiOwnerSettings(supabase, user.id, parsed.data);
+    if (saved.error) {
+      return { status: 'error', code: saved.error.code, message: saved.error.message };
+    }
+
+    revalidatePath(ROUTES.settings);
+    return { status: 'success', message: 'AI settings saved. The AI will use them now.' };
   } catch (error) {
     if (error instanceof ConfigError) return CONFIG_ERROR_STATE;
     return { status: 'error', code: 'server_error', message: 'Saving failed. Try again.' };

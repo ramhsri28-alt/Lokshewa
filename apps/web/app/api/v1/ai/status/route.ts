@@ -1,4 +1,4 @@
-import { createRequestAiRouter } from '@services/ai/router';
+import { createOwnerAwareAiRouter } from '@modules/ai-settings/resolve';
 import { jsonOk, noStore } from '@/lib/api/responses';
 import { requireApiUser } from '@/lib/api/authenticated';
 
@@ -11,6 +11,6 @@ export async function GET(): Promise<Response> {
   const auth = await requireApiUser();
   if (!auth.ok) return auth.response;
 
-  const router = createRequestAiRouter({ getClient: () => auth.supabase });
+  const router = await createOwnerAwareAiRouter({ supabase: auth.supabase, userId: auth.user.id });
   return noStore(jsonOk(router.describe()));
 }

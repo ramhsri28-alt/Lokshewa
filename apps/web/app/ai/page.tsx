@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ConfigError } from '@services/config/env';
-import { getSharedAiRouter } from '@services/ai/router';
+import { createOwnerAwareAiRouter } from '@modules/ai-settings/resolve';
 import { listConversationsForUser, listMemoriesForUser } from '@services/database/ai-repository';
 import { listDocumentsForUser } from '@services/database/documents-repository';
 import { ROUTES } from '@shared/constants/app';
@@ -27,7 +27,7 @@ export default async function AiPage() {
     listMemoriesForUser(supabase, user.id, { status: 'active' }),
     listDocumentsForUser(supabase, user.id),
   ]);
-  const status = getSharedAiRouter().describe();
+  const status = (await createOwnerAwareAiRouter({ supabase, userId: user.id })).describe();
 
   return (
     <div className="space-y-6">

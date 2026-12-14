@@ -1,5 +1,5 @@
 import { generateDraftQuestions } from '@modules/ai-assistant';
-import { createRequestAiRouter } from '@services/ai/router';
+import { createOwnerAwareAiRouter } from '@modules/ai-settings/resolve';
 import { draftQuestionsSchema } from '@shared/schemas/ai';
 import { jsonError, jsonOk, noStore, statusForError } from '@/lib/api/responses';
 import { requireApiUser } from '@/lib/api/authenticated';
@@ -23,7 +23,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const result = await generateDraftQuestions({
     client: auth.supabase,
-    router: createRequestAiRouter({ getClient: () => auth.supabase }),
+    router: await createOwnerAwareAiRouter({ supabase: auth.supabase, userId: auth.user.id }),
     userId: auth.user.id,
     documentId: parsed.data.documentId,
     topic: parsed.data.topic,
