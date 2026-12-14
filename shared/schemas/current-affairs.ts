@@ -59,3 +59,24 @@ export const newsListQuerySchema = z.object({
 export const enrichArticleSchema = z.object({
   articleIds: z.array(z.string().uuid()).min(1).max(12),
 });
+
+export const enrichBatchSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(5).default(3),
+});
+
+export const bookmarkArticleSchema = z.object({
+  articleId: z.string().uuid(),
+  note: z.string().trim().max(500).optional().nullable(),
+});
+
+export const archiveArticlesSchema = z.object({
+  olderThanDays: z.coerce.number().int().min(30).max(3650).default(180),
+});
+
+export const digestQuerySchema = z.object({
+  days: z.coerce.number().int().min(1).max(90).default(7),
+});
+
+export const setArticleTopicSchema = z.object({
+  syllabusTopicId: z.string().uuid().nullable(),
+});

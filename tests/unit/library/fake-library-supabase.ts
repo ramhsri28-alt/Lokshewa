@@ -87,7 +87,11 @@ export class FakeQuery implements PromiseLike<{ data: Row[] | null; error: FakeE
   }
 
   is(column: string, value: unknown): this {
-    this.filters.push((row) => row[column] === value);
+    // PostgREST "is null" matches a missing column too, because an inserted
+    // row that omits the column takes the database default of null.
+    this.filters.push((row) =>
+      value === null ? row[column] === null || row[column] === undefined : row[column] === value,
+    );
     return this;
   }
 

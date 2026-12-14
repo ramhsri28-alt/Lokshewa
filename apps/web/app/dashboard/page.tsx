@@ -112,7 +112,6 @@ export default async function DashboardPage() {
           <li>Question bank and practice (next)</li>
           <li>Exam simulation and OMR (Stage 5)</li>
           <li>AI assistant (Stage 6)</li>
-          <li>Current affairs (Stage 7)</li>
           <li>Progress and revision (Stage 8)</li>
           <li>Reminders (Stage 9)</li>
         </ul>

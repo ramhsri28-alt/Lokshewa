@@ -1,7 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ConfigError } from '@services/config/env';
-import { isAppOwner, listNewsSources, listRecentRuns } from '@services/database/news-repository';
+import {
+  claimAppOwner,
+  countAiSummaries,
+  isAppOwner,
+  listNewsSources,
+  listRecentRuns,
+} from '@services/database/news-repository';
 import { ROUTES } from '@shared/constants/app';
 import { ConfigNotice } from '@/components/ui/config-notice';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -22,7 +28,10 @@ export default async function DashboardSourcesPage() {
   void user;
 
   const supabase = await createServerSupabaseClient();
-  const owner = await isAppOwner(supabase);
+  // Pin the earliest account as the owner once, so ownership stops depending
+  // on which account was created first. Refused for every other user.
+  const claimed = await claimAppOwner(supabase);
+  const owner = claimed.data === true ? claimed : await isAppOwner(supabase);
 
   if (owner.error) {
     return (
@@ -41,9 +50,10 @@ export default async function DashboardSourcesPage() {
     );
   }
 
-  const [sourcesResult, runsResult] = await Promise.all([
+  const [sourcesResult, runsResult, aiCountResult] = await Promise.all([
     listNewsSources(supabase, { includeArchived: true }),
     listRecentRuns(supabase, 10),
+    countAiSummaries(supabase),
   ]);
 
   return (
@@ -59,6 +69,7 @@ export default async function DashboardSourcesPage() {
       <SourceManager
         initialSources={sourcesResult.data ?? []}
         initialRuns={runsResult.data ?? []}
+        aiSummaryCount={aiCountResult.data ?? 0}
       />
 
       <p className="text-sm text-slate-600">

@@ -5,8 +5,16 @@ import type {
   CollectionReport,
   NewsCollectionRun,
   NewsSource,
+  NewsSourceHealth,
   NewsSourceStatus,
 } from '@shared/types/current-affairs';
+import {
+  HEALTH_LABELS,
+  sourceHealth,
+  zeroEntriesWarning,
+} from '@modules/current-affairs/health';
+import type { SourceCheckOutcome } from '@modules/current-affairs/health-check';
+import { NEWS_RETENTION } from '@shared/constants/current-affairs';
 import { requestJson } from '@/lib/client-api';
 
 function formatDateTime(value: string | null): string {
@@ -32,6 +40,16 @@ interface SourceDraft {
   status: NewsSourceStatus;
 }
 
+function healthClass(health: NewsSourceHealth): string {
+  switch (health) {
+    case 'healthy': return 'rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-900';
+    case 'degraded': return 'rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-900';
+    case 'failing': return 'rounded-full bg-red-100 px-2 py-0.5 font-medium text-red-900';
+    case 'untested': return 'rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700';
+    default: return 'rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600';
+  }
+}
+
 function draftOf(source: NewsSource): SourceDraft {
   return {
     name: source.name,
@@ -47,12 +65,20 @@ function draftOf(source: NewsSource): SourceDraft {
 export function SourceManager({
   initialSources,
   initialRuns,
+  aiSummaryCount,
 }: {
   initialSources: NewsSource[];
   initialRuns: NewsCollectionRun[];
+  aiSummaryCount: number;
 }) {
   const [sources, setSources] = useState(initialSources);
   const [runs, setRuns] = useState(initialRuns);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'enabled' | 'inactive'>('all');
+  const [checking, setChecking] = useState(false);
+  const [checkSummary, setCheckSummary] = useState<string | null>(null);
+  const [archiving, setArchiving] = useState(false);
+  const [aiCount, setAiCount] = useState(aiSummaryCount);
+  const [enriching, setEnriching] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, SourceDraft>>(() =>
     Object.fromEntries(initialSources.map((source) => [source.id, draftOf(source)])),
   );
@@ -188,6 +214,72 @@ export function SourceManager({
     });
   }
 
+  async function checkAllSources() {
+    setChecking(true);
+    setError(null);
+    setMessage(null);
+    setCheckSummary(null);
+    const result = await requestJson<SourceCheckOutcome[]>('/api/v1/current-affairs/sources/check', 'POST');
+    setChecking(false);
+    if (!result.ok || !result.data) {
+      setError(result.message ?? 'The sources could not be checked.');
+      return;
+    }
+    const ok = result.data.filter((entry) => entry.status === 'ok').length;
+    const failed = result.data.length - ok;
+    setCheckSummary(
+      `${ok} of ${result.data.length} feeds answered, ${failed} failed. Health below is updated; no articles were collected.`,
+    );
+    const list = await requestJson<NewsSource[]>('/api/v1/current-affairs/sources', 'GET');
+    if (list.ok && list.data) setSources(list.data);
+  }
+
+  async function archiveOldArticles() {
+    setArchiving(true);
+    setError(null);
+    setMessage(null);
+    const result = await requestJson<{ archived: number; olderThanDays: number }>(
+      '/api/v1/current-affairs/archive',
+      'POST',
+      { olderThanDays: NEWS_RETENTION.defaultDays },
+    );
+    setArchiving(false);
+    if (!result.ok || !result.data) {
+      setError(result.message ?? 'Old articles could not be archived.');
+      return;
+    }
+    setMessage(
+      `Archived ${result.data.archived} articles older than ${result.data.olderThanDays} days. Their links and dates are kept; they only leave the default list.`,
+    );
+  }
+
+  async function enrichNewest() {
+    setEnriching(true);
+    setError(null);
+    setMessage(null);
+    const result = await requestJson<{ attempted: number; enriched: number; results: Array<{ skippedReason: string | null }> }>(
+      '/api/v1/current-affairs/enrich/batch',
+      'POST',
+      { limit: 3 },
+    );
+    setEnriching(false);
+    if (!result.ok || !result.data) {
+      setError(result.message ?? 'AI enrichment could not run.');
+      return;
+    }
+    setAiCount((current) => current + result.data!.enriched);
+    if (result.data.attempted === 0) {
+      setMessage('Every collected article already has an AI summary, or none were collected yet.');
+      return;
+    }
+    if (result.data.enriched === 0) {
+      const reason = result.data.results[0]?.skippedReason ?? 'No summary was made.';
+      setMessage(`No article was enriched. Reason: ${reason}`);
+      return;
+    }
+    setMessage(`Enriched ${result.data.enriched} of ${result.data.attempted} articles with AI summaries.`);
+  }
+
   async function refresh() {
     setRefreshing(true);
     setError(null);
@@ -224,6 +316,14 @@ export function SourceManager({
     ]);
   }
 
+  const visibleSources = [...sources]
+    .sort((a, b) => a.priority - b.priority || a.name.localeCompare(b.name))
+    .filter((source) => {
+      if (statusFilter === 'all') return true;
+      if (statusFilter === 'enabled') return source.status === 'enabled';
+      return source.status !== 'enabled';
+    });
+
   return (
     <div className="space-y-6">
       <section className="rounded-md border border-slate-200 bg-white p-4">
@@ -244,6 +344,41 @@ export function SourceManager({
             {refreshing ? 'Collecting…' : 'Refresh collection'}
           </button>
         </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => void checkAllSources()}
+            disabled={checking}
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-60"
+          >
+            {checking ? 'Checking feeds…' : 'Check all sources'}
+          </button>
+          <button
+            type="button"
+            onClick={() => void enrichNewest()}
+            disabled={enriching}
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-60"
+          >
+            {enriching ? 'Enriching…' : 'Enrich newest 3'}
+          </button>
+          <button
+            type="button"
+            onClick={() => void archiveOldArticles()}
+            disabled={archiving}
+            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-60"
+          >
+            {archiving ? 'Archiving…' : `Archive articles older than ${NEWS_RETENTION.defaultDays} days`}
+          </button>
+        </div>
+        <p className="mt-2 text-xs text-slate-600">
+          {aiCount} articles carry an AI summary. AI stays optional; with no provider configured,
+          enrichment reports that and stores nothing.
+        </p>
+        {checkSummary ? (
+          <p role="status" className="mt-2 text-sm text-slate-700">
+            {checkSummary}
+          </p>
+        ) : null}
         {report ? (
           <p className="mt-3 text-sm text-slate-700">
             Last run: {report.sourcesSucceeded} of {report.sourcesAttempted} sources succeeded,{' '}
@@ -330,17 +465,33 @@ export function SourceManager({
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-base font-semibold text-slate-900">Sources ({sources.length})</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-slate-900">
+            Sources ({visibleSources.length})
+          </h2>
+          <label className="text-sm">
+            <span className="mr-2 font-medium text-slate-800">Show</span>
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}
+              className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900"
+            >
+              <option value="all">All sources</option>
+              <option value="enabled">Enabled only</option>
+              <option value="inactive">Not collected (watch list)</option>
+            </select>
+          </label>
+        </div>
         {sources.length === 0 ? (
           <p className="rounded-md border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-600">
             No sources yet. Add a verified RSS or Atom feed above.
           </p>
         ) : null}
-        {[...sources]
-          .sort((a, b) => a.priority - b.priority || a.name.localeCompare(b.name))
-          .map((source) => {
+        {visibleSources.map((source) => {
             const draft = drafts[source.id] ?? draftOf(source);
             const busy = busyId === source.id;
+            const health = sourceHealth(source);
+            const zeroWarning = zeroEntriesWarning(source);
             return (
               <article key={source.id} className="rounded-md border border-slate-200 bg-white p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -352,6 +503,17 @@ export function SourceManager({
                       {formatDateTime(source.lastSuccessAt)} · Last checked: {formatDateTime(source.lastCheckedAt)}
                       {source.consecutiveFailures > 0 ? ` · Failures in a row: ${source.consecutiveFailures}` : ''}
                     </p>
+                    <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                      <span className={healthClass(health)}>{HEALTH_LABELS[health]}</span>
+                      {source.lastDurationMs !== null ? <span>Last check {source.lastDurationMs} ms</span> : null}
+                      {source.lastEntriesSeen !== null ? <span>{source.lastEntriesSeen} entries</span> : null}
+                    </p>
+                    {zeroWarning ? (
+                      <p className="mt-1 text-xs text-amber-800">{zeroWarning}</p>
+                    ) : null}
+                    {source.notes ? (
+                      <p className="mt-1 text-xs text-slate-600">Note: {source.notes}</p>
+                    ) : null}
                     {source.lastError ? (
                       <p className="mt-1 text-xs text-red-700">Last error: {source.lastError}</p>
                     ) : null}

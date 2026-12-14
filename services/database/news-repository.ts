@@ -2,12 +2,16 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ApiResult } from '../../shared/types/api';
 import type {
   NewsArticle,
+  NewsBookmark,
+  NewsCategory,
   NewsCollectionRun,
+  NewsDigestCategoryCount,
   NewsListFilters,
   NewsListResult,
   NewsSource,
   NewsSourceStatus,
 } from '../../shared/types/current-affairs';
+import { NEWS_CATEGORIES } from '../../shared/types/current-affairs';
 import { mapDatabaseError } from './errors';
 
 /**
@@ -20,11 +24,11 @@ import { mapDatabaseError } from './errors';
  */
 
 const SOURCE_COLUMNS =
-  'id, name, feed_url, site_url, language, region, source_type, status, priority, http_etag, http_last_modified, last_checked_at, last_success_at, last_status, last_error, consecutive_failures, created_at, updated_at';
+  'id, name, feed_url, site_url, language, region, source_type, status, priority, http_etag, http_last_modified, last_checked_at, last_success_at, last_status, last_error, last_duration_ms, last_entries_seen, notes, consecutive_failures, created_at, updated_at';
 
 const ARTICLE_SELECT = `
   id, source_id, title, url, description, language, category, category_confidence,
-  published_at, collected_at, cluster_id, cluster_title,
+  published_at, collected_at, cluster_id, cluster_title, archived_at, syllabus_topic_id,
   ai_summary, ai_key_facts, ai_provider, ai_model, ai_generated_at,
   news_sources ( name )
 `;
@@ -45,6 +49,9 @@ interface SourceRow {
   last_success_at: string | null;
   last_status: string | null;
   last_error: string | null;
+  last_duration_ms: number | string | null;
+  last_entries_seen: number | string | null;
+  notes: string | null;
   consecutive_failures: number | string;
   created_at: string;
   updated_at: string;
@@ -63,6 +70,8 @@ interface ArticleRow {
   collected_at: string;
   cluster_id: string | null;
   cluster_title: string | null;
+  archived_at: string | null;
+  syllabus_topic_id: string | null;
   ai_summary: string | null;
   ai_key_facts: unknown;
   ai_provider: string | null;
@@ -111,6 +120,9 @@ function toSource(row: SourceRow): NewsSource {
     lastSuccessAt: row.last_success_at,
     lastStatus: row.last_status,
     lastError: row.last_error,
+    lastDurationMs: row.last_duration_ms === null ? null : toNumber(row.last_duration_ms),
+    lastEntriesSeen: row.last_entries_seen === null ? null : toNumber(row.last_entries_seen),
+    notes: row.notes,
     consecutiveFailures: toNumber(row.consecutive_failures),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -141,6 +153,8 @@ function toArticle(row: ArticleRow): NewsArticle {
     collectedAt: row.collected_at,
     clusterId: row.cluster_id,
     clusterTitle: row.cluster_title,
+    archivedAt: row.archived_at,
+    syllabusTopicId: row.syllabus_topic_id,
     aiSummary: row.ai_summary,
     aiKeyFacts: facts,
     aiProvider: row.ai_provider,
@@ -172,9 +186,20 @@ const fail = <T>(message: string): ApiResult<T> => ({
   error: { code: 'server_error', message },
 });
 
-/** True when the signed-in user is the project owner (first account). */
+/** True when the signed-in user is the recorded project owner. */
 export async function isAppOwner(supabase: SupabaseClient): Promise<ApiResult<boolean>> {
   const { data, error } = await supabase.rpc('is_app_owner');
+  if (error) return { data: null, error: mapDatabaseError(error) };
+  return { data: data === true, error: null };
+}
+
+/**
+ * Pin the earliest account as the owner, once, when no owner is recorded.
+ * The database refuses every other user, so calling this cannot take over an
+ * owned project.
+ */
+export async function claimAppOwner(supabase: SupabaseClient): Promise<ApiResult<boolean>> {
+  const { data, error } = await supabase.rpc('claim_app_owner');
   if (error) return { data: null, error: mapDatabaseError(error) };
   return { data: data === true, error: null };
 }
@@ -301,8 +326,13 @@ export async function updateSourceFetchResult(
     lastStatus: string;
     lastError: string | null;
     consecutiveFailures: number;
+    lastDurationMs?: number | null;
+    lastEntriesSeen?: number | null;
   },
 ): Promise<ApiResult<void>> {
+  const detail: Record<string, unknown> = {};
+  if (update.lastDurationMs !== undefined) detail.last_duration_ms = update.lastDurationMs;
+  if (update.lastEntriesSeen !== undefined) detail.last_entries_seen = update.lastEntriesSeen;
   const { error } = await supabase
     .from('news_sources')
     .update({
@@ -314,6 +344,7 @@ export async function updateSourceFetchResult(
       last_error: update.lastError,
       consecutive_failures: update.consecutiveFailures,
       updated_at: update.lastCheckedAt,
+      ...detail,
     })
     .eq('id', update.sourceId);
   if (error) return { data: null, error: mapDatabaseError(error) };
@@ -422,6 +453,7 @@ export async function listNewsArticles(
       query = query.or(`title.ilike.%${safe}%,description.ilike.%${safe}%`);
     }
   }
+  if (!filters.includeArchived) query = query.is('archived_at', null);
   if (filters.category) query = query.eq('category', filters.category);
   if (filters.language) query = query.eq('language', filters.language);
   if (filters.sourceId) query = query.eq('source_id', filters.sourceId);
@@ -484,7 +516,7 @@ export async function updateArticleAiSummary(
 
 export async function startCollectionRun(
   supabase: SupabaseClient,
-  startedBy: string,
+  startedBy: string | null,
 ): Promise<ApiResult<NewsCollectionRun>> {
   const { data, error } = await supabase
     .from('news_collection_runs')
@@ -596,4 +628,151 @@ export async function consumeRefreshSlot(
 
 export function windowStartFor(nowMs: number, windowMs: number): string {
   return new Date(Math.floor(nowMs / windowMs) * windowMs).toISOString();
+}
+
+/** The last run that actually collected articles or confirmed no change. */
+export async function latestSuccessfulRun(
+  supabase: SupabaseClient,
+): Promise<ApiResult<NewsCollectionRun | null>> {
+  const { data, error } = await supabase
+    .from('news_collection_runs')
+    .select('*')
+    .in('status', ['completed', 'partial'])
+    .order('finished_at', { ascending: false, nullsFirst: false })
+    .limit(1);
+  if (error) return { data: null, error: mapDatabaseError(error) };
+  const row = ((data ?? []) as RunRow[])[0];
+  return { data: row ? toRun(row) : null, error: null };
+}
+
+/**
+ * Retention: mark older articles archived. Rows and links are kept, and the
+ * default list stops showing them. Returns how many rows changed.
+ */
+export async function archiveNewsArticlesBefore(
+  supabase: SupabaseClient,
+  beforeIso: string,
+  archivedAtIso: string,
+): Promise<ApiResult<number>> {
+  const { data, error } = await supabase
+    .from('news_articles')
+    .update({ archived_at: archivedAtIso, updated_at: archivedAtIso })
+    .lt('published_at', beforeIso)
+    .is('archived_at', null)
+    .select('id');
+  if (error) return { data: null, error: mapDatabaseError(error) };
+  return { data: ((data ?? []) as Array<{ id: string }>).length, error: null };
+}
+
+/** Optional manual syllabus link. Null clears it. */
+export async function setArticleSyllabusTopic(
+  supabase: SupabaseClient,
+  articleId: string,
+  topicId: string | null,
+): Promise<ApiResult<void>> {
+  const { error } = await supabase
+    .from('news_articles')
+    .update({ syllabus_topic_id: topicId, updated_at: new Date().toISOString() })
+    .eq('id', articleId);
+  if (error) return { data: null, error: mapDatabaseError(error) };
+  return { data: undefined, error: null };
+}
+
+/** Bookmarks of one user. The policy refuses another user's rows anyway. */
+export async function listBookmarks(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<ApiResult<NewsBookmark[]>> {
+  const { data, error } = await supabase
+    .from('news_bookmarks')
+    .select('article_id, note, created_at')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(500);
+  if (error) return { data: null, error: mapDatabaseError(error) };
+  const rows = (data ?? []) as Array<{ article_id: string; note: string | null; created_at: string }>;
+  return {
+    data: rows.map((row) => ({ articleId: row.article_id, note: row.note, createdAt: row.created_at })),
+    error: null,
+  };
+}
+
+export async function addBookmark(
+  supabase: SupabaseClient,
+  userId: string,
+  articleId: string,
+  note: string | null,
+): Promise<ApiResult<void>> {
+  const { error } = await supabase
+    .from('news_bookmarks')
+    .upsert(
+      { user_id: userId, article_id: articleId, note },
+      { onConflict: 'user_id,article_id' },
+    );
+  if (error) return { data: null, error: mapDatabaseError(error) };
+  return { data: undefined, error: null };
+}
+
+export async function removeBookmark(
+  supabase: SupabaseClient,
+  userId: string,
+  articleId: string,
+): Promise<ApiResult<void>> {
+  const { error } = await supabase
+    .from('news_bookmarks')
+    .delete()
+    .eq('user_id', userId)
+    .eq('article_id', articleId);
+  if (error) return { data: null, error: mapDatabaseError(error) };
+  return { data: undefined, error: null };
+}
+
+/** Newest articles that have no AI summary and are not archived. */
+export async function listUnenrichedArticles(
+  supabase: SupabaseClient,
+  limit: number,
+): Promise<ApiResult<Array<{ id: string; title: string }>>> {
+  const { data, error } = await supabase
+    .from('news_articles')
+    .select('id, title')
+    .is('ai_summary', null)
+    .is('archived_at', null)
+    .order('published_at', { ascending: false, nullsFirst: false })
+    .limit(limit);
+  if (error) return { data: null, error: mapDatabaseError(error) };
+  return {
+    data: ((data ?? []) as Array<{ id: string; title: string }>).map((row) => ({ id: row.id, title: row.title })),
+    error: null,
+  };
+}
+
+/** How many articles carry an AI summary. Used as a simple cost counter. */
+export async function countAiSummaries(supabase: SupabaseClient): Promise<ApiResult<number>> {
+  const { count, error } = await supabase
+    .from('news_articles')
+    .select('id', { count: 'exact', head: true })
+    .not('ai_summary', 'is', null);
+  if (error) return { data: null, error: mapDatabaseError(error) };
+  return { data: count ?? 0, error: null };
+}
+
+/** Per-category counts inside a date window. Eight small count queries. */
+export async function countArticlesByCategory(
+  supabase: SupabaseClient,
+  fromIso: string,
+  toIso: string,
+): Promise<ApiResult<NewsDigestCategoryCount[]>> {
+  const counts: NewsDigestCategoryCount[] = [];
+  for (const category of NEWS_CATEGORIES) {
+    const { count, error } = await supabase
+      .from('news_articles')
+      .select('id', { count: 'exact', head: true })
+      .eq('category', category.value as NewsCategory)
+      .is('archived_at', null)
+      .gte('published_at', fromIso)
+      .lte('published_at', toIso);
+    if (error) return { data: null, error: mapDatabaseError(error) };
+    counts.push({ category: category.value as NewsCategory, count: count ?? 0 });
+  }
+  return { data: counts, error: null };
 }

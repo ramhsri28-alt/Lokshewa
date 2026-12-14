@@ -31,6 +31,9 @@ export const NEWS_CATEGORIES: readonly NewsCategoryMeta[] = [
   { value: 'uncategorized', label: 'Uncategorized' },
 ] as const;
 
+/** A source health level derived from its last results. Never stored. */
+export type NewsSourceHealth = 'healthy' | 'degraded' | 'failing' | 'untested' | 'inactive';
+
 export interface NewsSource {
   id: string;
   name: string;
@@ -47,6 +50,9 @@ export interface NewsSource {
   lastSuccessAt: string | null;
   lastStatus: string | null;
   lastError: string | null;
+  lastDurationMs: number | null;
+  lastEntriesSeen: number | null;
+  notes: string | null;
   consecutiveFailures: number;
   createdAt: string;
   updatedAt: string;
@@ -66,6 +72,8 @@ export interface NewsArticle {
   collectedAt: string;
   clusterId: string | null;
   clusterTitle: string | null;
+  archivedAt: string | null;
+  syllabusTopicId: string | null;
   aiSummary: string | null;
   aiKeyFacts: string[] | null;
   aiProvider: string | null;
@@ -98,6 +106,8 @@ export interface NewsListFilters {
   sourceId?: string;
   fromDate?: string;
   toDate?: string;
+  /** Archived articles are left out unless asked for. */
+  includeArchived?: boolean;
   limit?: number;
   offset?: number;
 }
@@ -141,6 +151,26 @@ export interface FeedEntry {
   description: string | null;
   publishedAt: string | null;
   language: string | null;
+}
+
+export interface NewsBookmark {
+  articleId: string;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface NewsDigestCategoryCount {
+  category: NewsCategory;
+  count: number;
+}
+
+export interface NewsDigest {
+  days: number;
+  from: string;
+  to: string;
+  total: number;
+  categories: NewsDigestCategoryCount[];
+  topArticles: NewsArticle[];
 }
 
 export interface ClassificationResult {

@@ -37,9 +37,19 @@ Current Affairs is implemented: verified RSS/Atom collection with
 deduplication and deterministic categories, an owner-only source manager at
 `/dashboard/sources`, manual refresh (no scheduler yet), the signed-in
 `/current-affairs` stream, and optional AI enrichment through the existing
-gateway that works fully with no provider configured. Details in
+gateway that works fully with no provider configured.
+
+Follow-ups are also implemented: a stale-news banner, source health levels
+with response time and entry counts, a "check all sources" action that writes
+no articles, a disabled watch list of feeds that failed verification, five
+more verified Nepal feeds, per-user read-later bookmarks, story grouping, a
+7-day and 30-day review digest, an archive action for old articles that keeps
+their links, a small AI batch action with a summary counter, and a recorded
+owner row instead of the "earliest account" rule. Scheduled collection is
+prepared as a module and a safety rule set, but no timer runs: a worker needs
+its own credential decision first. Details in
 [docs/current-affairs/](docs/current-affairs/README.md) and
-[docs/verification/stage6-current-affairs.md](docs/verification/stage6-current-affairs.md).
+[docs/verification/current-affairs-followups.md](docs/verification/current-affairs-followups.md).
 
 ## Status
 
@@ -49,8 +59,8 @@ gateway that works fully with no provider configured. Details in
 | Documentation | Current |
 | Development workflow | Defined |
 | Application code | Auth, profile, preferences, examination foundation, documents, chapters, notes, question bank, practice, digital + printed OMR, AI study companion, current affairs collection + source management |
-| Database schema | Forty-one tables in **ten applied** migrations on the dedicated project (`tgbmlffathagthldwzrq`); RLS on all tables, owner-only writes for news sources |
-| Supabase project | Created and connected; migrations 1–10 applied. Browser values are project secrets, never committed |
+| Database schema | Forty-three tables in **eleven applied** migrations on the dedicated project (`tgbmlffathagthldwzrq`); RLS on all tables, owner-only writes for news sources, per-user bookmarks |
+| Supabase project | Created and connected; migrations 1–11 applied. Browser values are project secrets, never committed |
 | Storage bucket | Private `documents` bucket (migration 4, applied); owner-scoped paths, signed URLs after ownership checks. No external provider selected or approved — see the verification record |
 | OCR | Interface with a disabled default. No working production engine |
 | Google OAuth | Code complete, credentials not configured |
@@ -84,8 +94,8 @@ Stage detail: [ROADMAP.md](ROADMAP.md).
 
 ## What does not exist yet
 
-No syllabus content, no current affairs, no progress analytics and no
-notifications. Digital and printed OMR and the AI Study Companion exist (see the status
+No syllabus content, no progress analytics and no
+notifications, and no scheduled background job. Digital and printed OMR and the AI Study Companion exist (see the status
 table) and were verified against the real project through the API, but a live AI
 provider is not configured (no `AI_*` secret — a non-production run uses the
 labelled mock only), signed-in browser verification at 375px/1280px is still

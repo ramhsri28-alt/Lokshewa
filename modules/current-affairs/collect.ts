@@ -95,6 +95,8 @@ export async function collectFromSource(
         lastStatus: 'not_modified',
         lastError: null,
         consecutiveFailures: 0,
+        lastDurationMs: now() - startedAt,
+        lastEntriesSeen: 0,
       });
       return {
         sourceId: source.id,
@@ -168,6 +170,8 @@ export async function collectFromSource(
       lastStatus: 'ok',
       lastError: null,
       consecutiveFailures: 0,
+      lastDurationMs: now() - startedAt,
+      lastEntriesSeen: entriesSeen,
     });
 
     return {
@@ -192,6 +196,8 @@ export async function collectFromSource(
       lastStatus: 'failed',
       lastError: `${code}: ${safeMessage(error)}`.slice(0, 500),
       consecutiveFailures: source.consecutiveFailures + 1,
+      lastDurationMs: now() - startedAt,
+      lastEntriesSeen: null,
     }).catch(() => undefined);
     return {
       sourceId: source.id,
@@ -276,7 +282,7 @@ export async function clusterNewArticles(
  */
 export async function collectAllSources(
   supabase: SupabaseClient,
-  startedBy: string,
+  startedBy: string | null,
   deps: CollectDependencies = {},
 ): Promise<ApiResult<CollectionReport>> {
   const makeId = deps.makeId ?? (() => globalThis.crypto.randomUUID());

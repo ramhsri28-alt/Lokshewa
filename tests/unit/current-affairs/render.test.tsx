@@ -20,6 +20,8 @@ const article: NewsArticle = {
   collectedAt: '2026-12-13T09:00:00.000Z',
   clusterId: null,
   clusterTitle: null,
+  archivedAt: null,
+  syllabusTopicId: null,
   aiSummary: null,
   aiKeyFacts: null,
   aiProvider: null,
@@ -64,5 +66,29 @@ describe('ArticleCard', () => {
   it('does not invent a date when the source gave none', () => {
     render(<ArticleCard article={{ ...article, publishedAt: null }} />);
     expect(screen.getByText(/Date not given/)).toBeInTheDocument();
+  });
+
+  it('names the other publishers that carried the same story', () => {
+    render(<ArticleCard article={article} related={['NPR World', 'Al Jazeera']} />);
+    expect(screen.getByText(/Also covered by NPR World, Al Jazeera/)).toBeInTheDocument();
+  });
+
+  it('shows a bookmark control only when the page gives one', () => {
+    const { rerender } = render(<ArticleCard article={article} />);
+    expect(screen.queryByRole('button', { name: /Save for later/ })).not.toBeInTheDocument();
+
+    rerender(<ArticleCard article={article} bookmarked onToggleBookmark={() => undefined} />);
+    const button = screen.getByRole('button', { name: /Saved for later/ });
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('marks an archived article and a linked syllabus topic', () => {
+    render(
+      <ArticleCard
+        article={{ ...article, archivedAt: '2026-12-14T00:00:00.000Z', syllabusTopicId: 'topic-1' }}
+      />,
+    );
+    expect(screen.getByText('Archived')).toBeInTheDocument();
+    expect(screen.getByText('Syllabus topic linked')).toBeInTheDocument();
   });
 });

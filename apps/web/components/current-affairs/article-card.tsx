@@ -17,8 +17,21 @@ export function categoryLabel(value: string): string {
 /**
  * One article. The three text kinds stay apart on screen:
  * the publisher headline, the publisher description, and any AI summary.
+ *
+ * The optional bookmark control lets the page turn this into a read-later
+ * item without making the card itself a client component.
  */
-export function ArticleCard({ article }: { article: NewsArticle }) {
+export function ArticleCard({
+  article,
+  bookmarked = false,
+  onToggleBookmark,
+  related = [],
+}: {
+  article: NewsArticle;
+  bookmarked?: boolean;
+  onToggleBookmark?: (article: NewsArticle) => void;
+  related?: string[];
+}) {
   return (
     <article className="rounded-md border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
@@ -30,6 +43,12 @@ export function ArticleCard({ article }: { article: NewsArticle }) {
         <time dateTime={article.publishedAt ?? undefined}>{formatDate(article.publishedAt)}</time>
         <span aria-hidden="true">·</span>
         <span>{article.language === 'ne' ? 'Nepali' : 'English'}</span>
+        {article.archivedAt ? (
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 font-medium text-amber-900">Archived</span>
+        ) : null}
+        {article.syllabusTopicId ? (
+          <span className="rounded-full bg-sky-100 px-2 py-0.5 font-medium text-sky-900">Syllabus topic linked</span>
+        ) : null}
       </div>
 
       <h2 className="mt-2 text-lg font-semibold leading-snug text-slate-900">
@@ -42,6 +61,12 @@ export function ArticleCard({ article }: { article: NewsArticle }) {
           {article.title}
         </a>
       </h2>
+
+      {related.length > 0 ? (
+        <p className="mt-1 text-xs text-slate-600">
+          Also covered by {related.join(', ')}.
+        </p>
+      ) : null}
 
       {article.description ? (
         <p className="mt-2 text-sm leading-relaxed text-slate-700">{article.description}</p>
@@ -65,7 +90,7 @@ export function ArticleCard({ article }: { article: NewsArticle }) {
         </div>
       ) : null}
 
-      <p className="mt-3 text-sm">
+      <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
         <a
           href={article.url}
           target="_blank"
@@ -74,7 +99,21 @@ export function ArticleCard({ article }: { article: NewsArticle }) {
         >
           Read the original at {article.sourceName}
         </a>
-      </p>
+        {onToggleBookmark ? (
+          <button
+            type="button"
+            onClick={() => onToggleBookmark(article)}
+            aria-pressed={bookmarked}
+            className={
+              bookmarked
+                ? 'rounded-md border border-slate-900 bg-slate-900 px-3 py-1.5 text-xs font-medium text-white'
+                : 'rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-50'
+            }
+          >
+            {bookmarked ? 'Saved for later' : 'Save for later'}
+          </button>
+        ) : null}
+      </div>
     </article>
   );
 }

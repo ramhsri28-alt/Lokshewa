@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ConfigError } from '@services/config/env';
-import { listNewsSources } from '@services/database/news-repository';
+import { latestSuccessfulRun, listNewsSources } from '@services/database/news-repository';
 import { ROUTES } from '@shared/constants/app';
 import { ConfigNotice } from '@/components/ui/config-notice';
 import { requireUser } from '@/lib/auth/require-user';
@@ -21,8 +21,12 @@ export default async function CurrentAffairsPage() {
   void user;
 
   const supabase = await createServerSupabaseClient();
-  const sourcesResult = await listNewsSources(supabase);
+  const [sourcesResult, runResult] = await Promise.all([
+    listNewsSources(supabase),
+    latestSuccessfulRun(supabase),
+  ]);
   const sources = sourcesResult.data ?? [];
+  const lastSuccessAt = runResult.data?.finishedAt ?? runResult.data?.startedAt ?? null;
 
   return (
     <div className="space-y-6">
@@ -35,7 +39,7 @@ export default async function CurrentAffairsPage() {
         </p>
       </div>
 
-      <CurrentAffairsExplorer sources={sources} />
+      <CurrentAffairsExplorer sources={sources} lastSuccessAt={lastSuccessAt} />
 
       <p className="text-sm text-slate-600">
         <Link className="font-medium text-slate-900 underline" href={ROUTES.dashboard}>

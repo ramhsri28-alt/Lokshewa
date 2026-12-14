@@ -275,7 +275,7 @@ verification at 375px/1280px, and an external storage provider (not approved).
 - [x] Migration 7: six AI tables, RLS, append-only turns, owner policies
 - [x] Unit tests for routing, retrieval, memory, safety, citations, drafts and the migration
 - [x] Documentation in `docs/ai/` and `docs/architecture/ai-providers.md`
-- [x] Migration 7 applied to a real project (migrations 7–8 applied; 37 tables, RLS on all)
+- [x] Migration 7 applied to a real project (migrations 7–8 applied; 37 tables at that time, RLS on all)
 - [ ] `/ai` verified in a browser on that project (API-verified; preview sign-in blocked)
 - [ ] External object storage provider chosen and implemented (not approved; documents
       currently use the private Supabase bucket)
@@ -300,8 +300,18 @@ back and reports it; no exam fact is produced by AI as official.
 
 **Status: implemented** (as the requested Stage 6 task; see
 `docs/verification/stage6-current-affairs.md`). Collection is manual-only
-until the Stage 9 background agent provides a scheduler; syllabus-topic
-tagging remains future work and no category claims official PSC mapping.
+until the Stage 9 background agent provides a scheduler; no category claims
+official PSC mapping.
+
+Follow-ups implemented after the first pass (see
+`docs/verification/current-affairs-followups.md`): stale-news banner, source
+health levels with timing and entry counts, a check-all action that writes no
+articles, a disabled watch list of failed feeds, five more verified Nepal
+feeds, per-user bookmarks, story grouping, a 7/30-day review digest, article
+archiving that keeps links, a batch AI action with a summary counter, and a
+recorded owner row. The optional manual syllabus link exists as a column and
+an owner-only endpoint; it has no picker yet, because the syllabus tree has no
+verified topics to choose from.
 
 **Purpose** A dated, taggable current-affairs stream linked to syllabus topics.
 **Depends on** Stages 2 and 6.

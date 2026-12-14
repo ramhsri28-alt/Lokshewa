@@ -83,16 +83,21 @@ where schemaname = 'storage' and tablename = 'objects'
 order by policyname;
 ```
 
-Expected: `relrowsecurity = true` on all thirty-seven tables, 95 policies in `public` (the
-new `ai_rate_limits` table has none by design) and 3 on
+Expected: `relrowsecurity = true` on all forty-three tables (the `app_owners` and
+`news_refresh_limits` tables have no write policy by design) and 3 on
 `storage.objects`, and three paper rows where `paper-2` and `paper-3` have the status
 `reserved`. The `documents` bucket exists with `public = false` and a 20 MB limit. No row is
 expected in `syllabus_versions`, `examination_configurations`, `documents`, `document_pages`,
 `study_notes`, `questions` or `question_version_keys`.
 
-All ten migrations are applied to the dedicated project `tgbmlffathagthldwzrq` (verified
-2026-12-13; migration 10 adds the four `news_*` tables with RLS and 18 verified
-seeded feeds, see [../current-affairs/README.md](../current-affairs/README.md); see [../verification/stage4-stage5-operational.md](../verification/stage4-stage5-operational.md)).
+All eleven migrations are applied to the dedicated project `tgbmlffathagthldwzrq` (verified
+2026-12-14; migration 10 adds the four `news_*` tables with RLS and 18 verified
+seeded feeds, and migration 11 adds `app_owners`, `news_bookmarks`, the source
+health columns, the article `archived_at` and `syllabus_topic_id` columns, five
+more verified feeds and a disabled watch list. See
+[../current-affairs/README.md](../current-affairs/README.md) and
+[../verification/current-affairs-followups.md](../verification/current-affairs-followups.md).
+Earlier operational detail: [../verification/stage4-stage5-operational.md](../verification/stage4-stage5-operational.md).
 Migration 9 was applied with `supabase db push --remote` and verified:
 `submitted → evaluated` succeeds and records the score; every other change to a
 submitted or evaluated attempt is still rejected.
