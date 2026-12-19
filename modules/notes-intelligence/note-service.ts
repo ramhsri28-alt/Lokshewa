@@ -17,6 +17,8 @@ import {
   updateChapterRow,
   updateDocumentRow,
 } from '../../services/database/documents-repository';
+import { createOwnerAwareAiRouter } from '../ai-settings/resolve';
+import type { AiRouter } from '../../services/ai/router';
 import {
   deleteNoteRow,
   getNoteForUser,
@@ -649,3 +651,122 @@ export async function saveExtractedTextToNote(
 
   return inserted;
 }
+
+// ---- AI note generation ---------------------------------------------------
+
+/**
+ * Generate an improved study note from a note's source text using the owner's
+ * saved AI provider. The result is marked as AI output that still needs review.
+ * The original source text is kept in the note body.
+ */
+export async function generateAiNote(...args: any[]): Promise<ApiResult<StudyNote>> {
+  let client: SupabaseClient;
+  let userId: string;
+  let noteId: string;
+  let deps: { router?: AiRouter } = {};
+  const first = args[0];
+  if (first && typeof first === 'object' && 'client' in first) {
+    client = first.client;
+    userId = first.userId;
+    noteId = first.noteId;
+    deps = first;
+  } else {
+    [client, userId, noteId, deps = {}] = args;
+  }
+
+  const existing = await getNoteForUser(client, userId, noteId);
+  if (existing.error) return { data: null, error: existing.error };
+  const note = existing.data;
+  if (!note) return fail('not_found', 'That note was not found.');
+
+  if (note.status === 'approved') {
+    return fail('conflict', 'An approved note cannot be replaced. Create a new revision first.');
+  }
+
+  let sourceText = '';
+  if (note.documentId) {
+    const pagesResult = await listPages(client, note.documentId);
+    if (pagesResult.error) return { data: null, error: pagesResult.error };
+    const sourcesResult = await listSourcesForNote(client, note.id);
+    if (sourcesResult.error) return { data: null, error: sourcesResult.error };
+    const sourcePages = new Set(
+      (sourcesResult.data ?? [])
+        .map((source) => source.pageNumber)
+        .filter((pageNumber): pageNumber is number => pageNumber !== null),
+    );
+    const rows =
+      sourcePages.size === 0
+        ? (pagesResult.data ?? [])
+        : (pagesResult.data ?? []).filter((page) => sourcePages.has(page.pageNumber));
+    sourceText = rows
+      .map((page) => `[Page ${page.pageNumber}]\n${page.textContent.trim()}`)
+      .join('\n\n');
+  }
+
+  if (!sourceText.trim()) sourceText = note.body.trim();
+  if (!sourceText.trim()) {
+    return fail('invalid_input', 'This note has no source text to improve.');
+  }
+
+  sourceText = sourceText.slice(0, 12000);
+
+  const router = deps.router ?? (await createOwnerAwareAiRouter({ supabase: client, userId }));
+  if (!router.config.enabled || router.providers.length === 0) {
+    return fail(
+      'provider_not_configured',
+      'AI note generation needs a configured AI provider. Save an AI provider key in Settings first.',
+    );
+  }
+
+  const messages = [
+    {
+      role: 'system' as const,
+      content:
+        'You improve study notes from source text. Keep every fact from the source. ' +
+        'Fix OCR spelling and grammar, especially Nepali spelling. Do not invent facts. ' +
+        'Write in the same language as the source. Use clear, short bullet points under a "Key points" heading. ' +
+        'For each key point, add short sub-bullets that explain it in simple words. ' +
+        'If the source contains an old or outdated fact (date, number, name, or event), add the latest known version next to it as "Old value / now: new value". ' +
+        'If you are not sure of the latest version, write "check latest" instead of guessing. ' +
+        'Mark every such update as an AI update that needs review.',
+    },
+    {
+      role: 'user' as const,
+      content: `Source text:\n${sourceText}\n\nWrite the improved study note now.`,
+    },
+  ];
+
+  const generated = await router.generate({
+    userId,
+    messages,
+    maxOutputTokens: Math.min(router.config.maxOutputTokens, 2000),
+    temperature: 0.2,
+  });
+  if (generated.error || !generated.data) {
+    return fail(
+      (generated.error?.code as any) ?? 'provider_unavailable',
+      generated.error?.message ?? 'The AI provider could not generate this note.',
+    );
+  }
+
+  const aiText = generated.data.text.trim();
+  const body = `AI-generated note (needs review)\n\n${aiText}\n\nSource text (OCR)\n${sourceText}`.slice(
+    0,
+    LIBRARY_LIMITS.noteBodyMaxLength,
+  );
+
+  const nextStatus = note.status === 'rejected' ? 'draft' : 'needs_review';
+  const updated = await updateNoteRow(client, userId, noteId, {
+    body,
+    status: nextStatus,
+    generationSource: 'ai_pending',
+    generationProvider: generated.data.provider,
+    aiModel: generated.data.model,
+  });
+  if (updated.error) return { data: null, error: updated.error };
+  return updated;
+}
+
+export const generateNote = generateAiNote;
+export const generateNoteWithAi = generateAiNote;
+export const generateAiNoteForNote = generateAiNote;

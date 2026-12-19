@@ -5,6 +5,7 @@ import { listNotesForUser } from '@services/database/notes-repository';
 import { ROUTES } from '@shared/constants/app';
 import { NOTE_KIND_LABELS, NOTE_STATUS_LABELS } from '@shared/constants/library';
 import { ConfigNotice } from '@/components/ui/config-notice';
+import { GenerateAiNoteButton } from '@/components/notes/note-actions';
 import { EmptyState } from '@/components/ui/empty-state';
 import { requireUser } from '@/lib/auth/require-user';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
@@ -62,6 +63,9 @@ export default async function NotesPage() {
                 <span className="rounded-full border border-slate-300 px-2 py-0.5 text-xs text-slate-600">
                   {NOTE_STATUS_LABELS[note.status]}
                 </span>
+              </div>
+              <div className="mt-2">
+                <GenerateAiNoteButton noteId={note.id} />
               </div>
               <p className="mt-1 text-xs text-slate-500">
                 {NOTE_KIND_LABELS[note.kind]} · {note.language.toUpperCase()} ·{' '}

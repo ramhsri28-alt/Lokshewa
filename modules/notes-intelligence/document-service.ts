@@ -19,7 +19,8 @@ import { findDefaultExtractor } from '../../services/documents/text-extractor';
 import type { OcrEngine } from '../../shared/types/extraction';
 import { createOcrEngineFromEnv, ocrStatus } from '../../services/ocr';
 import { createOwnerAwareOcrEngine } from './ai-ocr';
-import { saveExtractedTextToNote } from './note-service';
+import { generateAiNote, saveExtractedTextToNote } from './note-service';
+import { getAiOwnerSettings } from '../../services/database/ai-settings-repository';
 import {
   deleteChapterRow,
   deleteDocumentRow,
@@ -309,7 +310,7 @@ export async function processDocumentById(
           ? extractedPages
           : extractedPages.filter((page) => page.extractionMethod === 'ocr');
         if (pagesToSave.length > 0) {
-          await saveExtractedTextToNote({
+          const savedNote = await saveExtractedTextToNote({
             client,
             userId,
             documentId,
@@ -317,6 +318,18 @@ export async function processDocumentById(
             documentTitle: document.title,
             pages: pagesToSave,
           });
+          // Generate an AI study note automatically when the owner has saved an
+          // AI provider. Without a saved provider, the note stays as OCR text.
+          if (savedNote.data?.id) {
+            try {
+              const settings = await getAiOwnerSettings(client, userId);
+              if (settings.data) {
+                await generateAiNote(client, userId, savedNote.data.id);
+              }
+            } catch {
+              // Keep extraction successful even if AI generation fails.
+            }
+          }
         }
       }
     } catch {

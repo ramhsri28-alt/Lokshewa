@@ -186,6 +186,9 @@ export interface NoteRowPatch {
   rejectedAt?: string | null;
   syllabusTopicId?: string | null;
   syllabusMappingStatus?: MappingStatus;
+  generationSource?: GenerationSource;
+  generationProvider?: string | null;
+  aiModel?: string | null;
 }
 
 export async function updateNoteRow(
@@ -206,6 +209,9 @@ export async function updateNoteRow(
   if (patch.syllabusMappingStatus !== undefined) {
     row.syllabus_mapping_status = patch.syllabusMappingStatus;
   }
+  if (patch.generationSource !== undefined) row.generation_source = patch.generationSource;
+  if (patch.generationProvider !== undefined) row.generation_provider = patch.generationProvider;
+  if (patch.aiModel !== undefined) row.ai_model = patch.aiModel;
   if (Object.keys(row).length === 0) {
     return { data: null, error: { code: 'invalid_input', message: 'Nothing to change.' } };
   }

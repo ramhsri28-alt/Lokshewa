@@ -12,7 +12,7 @@ import {
 } from '@shared/constants/library';
 import { ActionButton } from '@/components/documents/action-buttons';
 import { SyllabusMapping } from '@/components/documents/syllabus-mapping';
-import { DeleteNoteButton } from '@/components/notes/note-actions';
+import { DeleteNoteButton, GenerateAiNoteButton } from '@/components/notes/note-actions';
 import { NoteEditor } from '@/components/notes/note-forms';
 import { ConfigNotice } from '@/components/ui/config-notice';
 import { requireUser } from '@/lib/auth/require-user';
@@ -97,10 +97,17 @@ export default async function NoteDetailPage({ params }: { params: Promise<{ not
           and mark it as needs review before you approve it.
         </p>
       ) : null}
-      {note.generationSource === 'ai_pending' ? (
+      {note.generationSource === 'ai_pending' && !note.generationProvider ? (
         <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          AI generation is not configured. This note is not AI output, and no AI output was
-          simulated.
+          AI generation is not configured or has not run yet. This note is not AI output, and no AI
+          output was simulated.
+        </p>
+      ) : null}
+      {note.generationProvider ? (
+        <p className="rounded-md border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+          This note contains AI output from {note.generationProvider}
+          {note.aiModel ? ` (${note.aiModel})` : ''}. It still needs review before approval. The
+          original source text is kept below.
         </p>
       ) : null}
 
@@ -182,6 +189,7 @@ export default async function NoteDetailPage({ params }: { params: Promise<{ not
               />
             </>
           ) : null}
+          <GenerateAiNoteButton noteId={note.id} />
           <DeleteNoteButton noteId={note.id} />
         </div>
       </section>
