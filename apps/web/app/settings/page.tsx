@@ -77,8 +77,8 @@ export default async function SettingsPage() {
         <section className="rounded-md border border-slate-200 bg-white p-4">
           <h2 className="text-base font-semibold text-slate-900">AI provider (owner only)</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Paste your Gemini key here. The AI will use it at once. You do not need to add
-            secrets in Vercel for this.
+            Pick a provider, paste its API key, then load and choose a model. The AI will use
+            your choice at once. You do not need to add secrets in Vercel for this.
           </p>
           <div className="mt-3">
             <AiProviderForm
