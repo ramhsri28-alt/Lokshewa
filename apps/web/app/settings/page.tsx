@@ -70,6 +70,7 @@ export default async function SettingsPage() {
             displayName={profile?.displayName ?? ''}
             preferredLanguage={preferences?.preferredLanguage ?? DEFAULT_LANGUAGE}
             timezone={preferences?.timezone ?? DEFAULT_TIMEZONE}
+            themePreference={preferences?.themePreference ?? 'system'}
           />
         </div>
       </section>

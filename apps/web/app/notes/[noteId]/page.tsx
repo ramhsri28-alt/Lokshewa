@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { ConfigError } from '@services/config/env';
 import { loadNoteBundle } from '@modules/notes-intelligence';
 import { markNoteReviewed } from '@services/database/notes-repository';
+import { getNoteStudyExtras } from '@services/database/study-extras-repository';
 import { listMappingTopicOptions } from '@services/database/documents-repository';
 import { ROUTES } from '@shared/constants/app';
 import {
@@ -16,6 +17,7 @@ import { SyllabusMapping } from '@/components/documents/syllabus-mapping';
 import { DeleteNoteButton, GenerateAiNoteButton } from '@/components/notes/note-actions';
 import { NoteChat } from '@/components/notes/note-chat';
 import { NoteEditor } from '@/components/notes/note-forms';
+import { NoteStudyTools } from '@/components/notes/note-study-tools';
 import { ConfigNotice } from '@/components/ui/config-notice';
 import { requireUser } from '@/lib/auth/require-user';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
@@ -61,6 +63,7 @@ export default async function NoteDetailPage({ params }: { params: Promise<{ not
   const topics = await listMappingTopicOptions(supabase);
   const editable = note.status !== 'approved';
   void markNoteReviewed(supabase, user.id, noteId);
+  const extrasResult = await getNoteStudyExtras(supabase, user.id, noteId);
 
   return (
     <div className="space-y-6">
@@ -140,6 +143,8 @@ export default async function NoteDetailPage({ params }: { params: Promise<{ not
       ) : null}
 
       {editable ? <NoteChat noteId={note.id} /> : null}
+
+      <NoteStudyTools noteId={note.id} initialExtras={extrasResult.data} />
 
       <section className="rounded-md border border-slate-200 bg-white p-4">
         <h2 className="text-base font-semibold text-slate-900">Source references</h2>

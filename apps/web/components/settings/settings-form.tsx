@@ -12,10 +12,12 @@ export function SettingsForm({
   displayName,
   preferredLanguage,
   timezone,
+  themePreference,
 }: {
   displayName: string;
   preferredLanguage: string;
   timezone: string;
+  themePreference: string;
 }) {
   const [state, formAction, pending] = useActionState(updateSettingsAction, initialFormState);
 
@@ -57,6 +59,19 @@ export function SettingsForm({
             maxLength={64}
             required
           />
+        </Field>
+
+        <Field id="themePreference" label="Theme">
+          <select
+            id="themePreference"
+            name="themePreference"
+            defaultValue={themePreference}
+            className={inputClassName}
+          >
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
         </Field>
 
         <Button type="submit" disabled={pending}>

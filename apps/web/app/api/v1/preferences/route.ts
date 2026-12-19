@@ -42,6 +42,7 @@ export async function PATCH(request: Request): Promise<Response> {
     const result = await updatePreferences(supabase, user.id, {
       preferredLanguage: parsed.data.preferredLanguage,
       timezone: parsed.data.timezone,
+      themePreference: parsed.data.themePreference,
     });
     if (result.error) return jsonError(result.error.code, result.error.message, 400);
     return noStore(jsonOk(result.data));

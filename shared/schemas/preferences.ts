@@ -27,9 +27,12 @@ export const timezoneSchema = z
   .max(64, 'This time zone name is too long.')
   .refine(isValidTimeZone, 'Use an IANA time zone name, for example Asia/Kathmandu.');
 
+export const themePreferenceSchema = z.enum(['light', 'dark', 'system']);
+
 export const preferencesUpdateSchema = z.object({
   preferredLanguage: languageSchema.default(DEFAULT_LANGUAGE),
   timezone: timezoneSchema.default(DEFAULT_TIMEZONE),
+  themePreference: themePreferenceSchema.default('system'),
 });
 
 export const profileUpdateSchema = z.object({
@@ -40,6 +43,7 @@ export const settingsUpdateSchema = z.object({
   displayName: z.string().trim().max(80, 'Use at most 80 characters.'),
   preferredLanguage: languageSchema,
   timezone: timezoneSchema,
+  themePreference: themePreferenceSchema,
 });
 
 export type PreferencesUpdateInput = z.infer<typeof preferencesUpdateSchema>;

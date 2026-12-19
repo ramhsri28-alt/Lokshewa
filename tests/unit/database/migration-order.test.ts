@@ -30,6 +30,7 @@ const EXPECTED_ORDER = [
   '20261221000000_create_ai_owner_settings.sql',
   '20261222000000_add_user_onboarding.sql',
   '20261223000000_add_progress_tools.sql',
+  '20261224000000_add_piece3_study_extras.sql',
 ];
 
 function migrationFiles(): string[] {
@@ -83,14 +84,14 @@ describe('migration order', () => {
   it('puts the current-affairs migrations last, after profiles', () => {
     const files = migrationFiles();
     const index = files.findIndex((name) => name.includes('create_current_affairs'));
-    expect(index).toBe(files.length - 5);
+    expect(index).toBe(files.length - 6);
     expect(files.findIndex((name) => name.includes('create_profiles'))).toBeLessThan(index);
   });
 
   it('puts the current-affairs follow-ups after the current-affairs tables', () => {
     const files = migrationFiles();
     const index = files.findIndex((name) => name.includes('add_current_affairs_followups'));
-    expect(index).toBe(files.length - 4);
+    expect(index).toBe(files.length - 5);
     expect(files.findIndex((name) => name.includes('create_current_affairs'))).toBeLessThan(index);
     expect(files.findIndex((name) => name.includes('create_examination_foundation'))).toBeLessThan(index);
   });

@@ -74,6 +74,16 @@ export function DigitalRunner({ view }: { view: PracticeAttemptView }) {
     return () => window.clearInterval(timer);
   }, [expiresAt, submit]);
 
+  useEffect(() => {
+    function handler(event: BeforeUnloadEvent) {
+      if (submittedRef.current) return;
+      event.preventDefault();
+      event.returnValue = '';
+    }
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, []);
+
   if (!current) return <p className="text-sm text-slate-600">This attempt has no questions.</p>;
 
   const selected = answers[current.questionReference] ?? null;
@@ -103,7 +113,7 @@ export function DigitalRunner({ view }: { view: PracticeAttemptView }) {
           <p className="text-xs text-slate-500">{answeredCount} answered · {marked.length} marked · {rules.marksPerQuestion} mark per question</p>
         </div>
         <div className="flex items-center gap-3">
-          {remaining !== null ? <p className="rounded-md border border-slate-300 bg-slate-50 px-3 py-1 text-sm">Time left {formatRemaining(remaining)}</p> : null}
+          {remaining !== null ? <p className={`rounded-md border px-3 py-1 text-sm ${remaining <= 300 ? 'border-red-500 bg-red-50 text-red-700' : 'border-slate-300 bg-slate-50 text-slate-900'}`}>Time left {formatRemaining(remaining)}</p> : null}
           <Button type="button" onClick={() => setConfirmOpen(true)} disabled={busy}>Submit</Button>
         </div>
       </div>

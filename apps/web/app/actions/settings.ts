@@ -32,6 +32,7 @@ export async function updateSettingsAction(
     displayName: (formData.get('displayName') ?? '').toString().trim(),
     preferredLanguage: (formData.get('preferredLanguage') ?? '').toString(),
     timezone: (formData.get('timezone') ?? '').toString().trim(),
+    themePreference: (formData.get('themePreference') ?? 'system').toString(),
   });
 
   if (!parsed.success) {
@@ -54,6 +55,7 @@ export async function updateSettingsAction(
     const preferencesResult = await updatePreferences(supabase, user.id, {
       preferredLanguage: parsed.data.preferredLanguage,
       timezone: parsed.data.timezone,
+      themePreference: parsed.data.themePreference,
     });
     if (preferencesResult.error) {
       return {

@@ -60,6 +60,7 @@ export interface UserPreferencesRecord {
   userId: string;
   preferredLanguage: Language;
   timezone: string;
+  themePreference: 'light' | 'dark' | 'system';
   examDate: string | null;
   studyHoursPerDay: number | null;
   dailyQuestionTarget: number | null;
@@ -72,6 +73,7 @@ interface PreferencesRow {
   user_id: string;
   preferred_language: string;
   timezone: string;
+  theme_preference: string | null;
   exam_date: string | null;
   study_hours_per_day: number | null;
   daily_question_target: number | null;
@@ -81,13 +83,14 @@ interface PreferencesRow {
 }
 
 const PREFERENCE_COLUMNS =
-  'user_id, preferred_language, timezone, exam_date, study_hours_per_day, daily_question_target, onboarding_completed_at, created_at, updated_at';
+  'user_id, preferred_language, timezone, theme_preference, exam_date, study_hours_per_day, daily_question_target, onboarding_completed_at, created_at, updated_at';
 
 function toPreferences(row: PreferencesRow): UserPreferencesRecord {
   return {
     userId: row.user_id,
     preferredLanguage: row.preferred_language === 'en' ? 'en' : 'ne',
     timezone: row.timezone,
+    themePreference: row.theme_preference === 'dark' || row.theme_preference === 'light' ? row.theme_preference : 'system',
     examDate: row.exam_date,
     studyHoursPerDay: row.study_hours_per_day,
     dailyQuestionTarget: row.daily_question_target,
@@ -113,14 +116,16 @@ export async function getPreferences(
 export async function updatePreferences(
   client: SupabaseClient,
   userId: string,
-  values: { preferredLanguage: Language; timezone: string },
+  values: { preferredLanguage: Language; timezone: string; themePreference?: 'light' | 'dark' | 'system' },
 ): Promise<ApiResult<UserPreferencesRecord>> {
+  const update: Record<string, unknown> = {
+    preferred_language: values.preferredLanguage,
+    timezone: values.timezone,
+  };
+  if (values.themePreference) update.theme_preference = values.themePreference;
   const { data, error } = await client
     .from('user_preferences')
-    .update({
-      preferred_language: values.preferredLanguage,
-      timezone: values.timezone,
-    })
+    .update(update)
     .eq('user_id', userId)
     .select(PREFERENCE_COLUMNS)
     .single<PreferencesRow>();

@@ -36,6 +36,14 @@ export default async function DigitalResultPage({ params }: { params: Promise<{ 
   }
   const view = result.data!;
   const byReference = new Map(view.rows.map((row) => [row.questionReference, row]));
+  const timeUsedMinutes =
+    view.attempt.startedAt && view.attempt.submittedAt
+      ? Math.max(1, Math.round((new Date(view.attempt.submittedAt).getTime() - new Date(view.attempt.startedAt).getTime()) / 60000))
+      : null;
+  const mistakes = view.questions.filter((question) => {
+    const row = byReference.get(question.questionReference);
+    return Boolean(row && row.answered && !row.isCorrect);
+  });
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -52,6 +60,7 @@ export default async function DigitalResultPage({ params }: { params: Promise<{ 
           ['Wrong', String(view.score.wrong)],
           ['Unanswered', String(view.score.unanswered)],
           ['Result', view.score.passed === null ? 'No pass mark' : view.score.passed ? 'Passed' : 'Not passed'],
+          ['Time used', timeUsedMinutes === null ? 'Not recorded' : `${timeUsedMinutes} min`],
         ].map(([label, value]) => (
           <div key={label} className="rounded-md border border-slate-200 bg-white p-3">
             <p className="text-xs text-slate-500">{label}</p>
@@ -74,6 +83,24 @@ export default async function DigitalResultPage({ params }: { params: Promise<{ 
           );
         })}
       </section>
+      {mistakes.length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-base font-semibold text-slate-900">Review mistakes</h2>
+          <ul className="space-y-2">
+            {mistakes.map((question) => {
+              const row = byReference.get(question.questionReference);
+              return (
+                <li key={question.id} className="rounded-md border border-slate-200 bg-white p-3 text-sm">
+                  <p className="font-medium text-slate-900">{question.position}. {question.snapshot.stem}</p>
+                  <p className="mt-1 text-slate-600">
+                    Your answer: {question.selectedOptions?.join(', ') || 'No answer'} · Correct: {row?.correctPositions.join(', ') || '—'}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }
