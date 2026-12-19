@@ -1,6 +1,45 @@
 @import 'tailwindcss';
 
-/* Temporary, plain styling. The final design arrives in a later stage. */
+@theme {
+  --color-warm-canvas: #fdf3e7;
+  --color-warm-sidebar: #fff8f0;
+  --color-warm-card: #fff9f2;
+  --color-warm-pill: #fdebd6;
+  --color-warm-border: #f0dec8;
+  --color-ink-primary: #1e1b18;
+  --color-ink-secondary: #574e45;
+  --color-accent-orange: #c2410c;
+  --color-accent-orange-hover: #9a3412;
+  --color-accent-peach: #fde1c3;
+  --color-accent-indigo: #5b4ce6;
+  --color-accent-violet: #7c3aed;
+  --color-status-emerald: #059669;
+
+  --font-headline: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-body: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Red Hat Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --text-hero: 34px;
+  --text-hero--line-height: 40px;
+  --text-hero--letter-spacing: -0.5px;
+  --text-hero--font-weight: 700;
+  --text-card-title: 17px;
+  --text-card-title--line-height: 22px;
+  --text-card-title--font-weight: 700;
+  --text-metric: 22px;
+  --text-metric--line-height: 28px;
+  --text-metric--font-weight: 700;
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-md--font-weight: 400;
+  --text-label-md: 13px;
+  --text-label-md--line-height: 18px;
+  --text-label-md--font-weight: 600;
+  --text-label-sm: 12px;
+  --text-label-sm--line-height: 16px;
+  --text-label-sm--font-weight: 500;
+}
+
 :root {
   color-scheme: light;
 }
@@ -11,23 +50,11 @@ body {
 }
 
 body {
-  font-family:
-    ui-sans-serif,
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    'Helvetica Neue',
-    Arial,
-    sans-serif;
-  background-color: #f8fafc;
-  color: #0f172a;
+  font-family: var(--font-body);
+  background-color: #fdf3e7;
+  color: #1e1b18;
 }
 
 a {
-  color: #1d4ed8;
-}
-
-a:hover {
-  text-decoration: underline;
+  color: inherit;
 }

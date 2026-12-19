@@ -2,123 +2,98 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ConfigError } from '@services/config/env';
 import { getPreferences, getProfile } from '@services/database/profiles-repository';
-import { LANGUAGES, ROUTES } from '@shared/constants/app';
+import { APP_NAME, ROUTES } from '@shared/constants/app';
 import { SignOutForm } from '@/components/auth/sign-out-form';
+import { DashboardHome } from '@/components/dashboard/dashboard-home';
+import { DashboardSidebar } from '@/components/dashboard/sidebar';
+import { getDashboardStats } from '@/components/dashboard/dashboard-stats';
 import { ConfigNotice } from '@/components/ui/config-notice';
-import { EmptyState } from '@/components/ui/empty-state';
-import { requireUser } from '@/lib/auth/require-user';
+import { getOptionalUser } from '@/lib/auth/require-user';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
 export const metadata: Metadata = { title: 'Dashboard' };
 
-function languageLabel(value: string): string {
-  return LANGUAGES.find((language) => language.value === value)?.label ?? value;
-}
-
 export default async function DashboardPage() {
-  let user;
+  let user = null;
   try {
-    user = await requireUser(ROUTES.dashboard);
+    user = await getOptionalUser();
   } catch (error) {
     if (error instanceof ConfigError) return <ConfigNotice />;
     throw error;
   }
 
   const supabase = await createServerSupabaseClient();
-  const [profileResult, preferencesResult] = await Promise.all([
-    getProfile(supabase, user.id),
-    getPreferences(supabase, user.id),
-  ]);
-  const profile = profileResult.data;
-  const preferences = preferencesResult.data;
+  const profile = user ? (await getProfile(supabase, user.id)).data : null;
+  const preferences = user ? (await getPreferences(supabase, user.id)).data : null;
+  const timezone = preferences?.timezone ?? 'Asia/Kathmandu';
+  const stats = await getDashboardStats(user?.id ?? null, timezone);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900">Dashboard</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            {profile?.displayName ? `Signed in as ${profile.displayName}.` : 'Signed in.'}
-          </p>
+    <div className="relative flex min-h-dvh bg-transparent">
+      {/* Sidebar — collapses to a top strip on small screens */}
+      <aside className="relative z-10 hidden w-60 shrink-0 p-4 md:block">
+        <div className="flex h-full flex-col justify-between gap-5 rounded-2xl border border-warm-border bg-warm-sidebar/95 p-4 shadow-sm">
+          <div className="flex flex-col gap-5">
+            <Link href={ROUTES.dashboard} className="flex flex-col items-center gap-1.5 border-b border-warm-border pb-3 pt-2 text-center no-underline">
+              <span aria-hidden="true" className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-orange text-[24px] text-white shadow-sm">📖</span>
+              <span className="font-headline text-card-title text-ink-primary">Lokshewa Desk</span>
+              <span className="text-label-sm text-ink-secondary">Prepare • Practice • Excel</span>
+            </Link>
+            <DashboardSidebar />
+          </div>
+          <div className="flex flex-col gap-3 pt-4">
+            <div className="rounded-xl border border-warm-border bg-accent-peach/50 p-3 text-center">
+              <p className="font-headline text-label-md font-bold text-ink-primary">Dream Big...</p>
+              <p className="font-headline text-label-sm font-bold text-ink-primary">Crack Lokshewa!</p>
+            </div>
+            <div className="flex flex-col items-center gap-1 rounded-xl border border-warm-border bg-warm-pill px-3 py-2 text-center">
+              <div className="flex items-center gap-1.5">
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-status-emerald" />
+                <span className="text-label-sm font-semibold text-ink-primary">Online</span>
+              </div>
+              <span className="text-label-sm text-ink-secondary">Always here to help!</span>
+            </div>
+            <div className="[&_button]:w-full">
+              <SignOutForm />
+            </div>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href={ROUTES.documents}
-            className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 no-underline"
-          >
-            Documents
-          </Link>
-          <Link
-            href={ROUTES.examination}
-            className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 no-underline"
-          >
-            Examination
-          </Link>
-          <Link
-            href={ROUTES.ai}
-            className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 no-underline"
-          >
-            Study companion
-          </Link>
-          <Link
-            href={ROUTES.currentAffairs}
-            className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 no-underline"
-          >
-            Current Affairs
-          </Link>
-          <Link
-            href={ROUTES.settings}
-            className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 no-underline"
-          >
-            Settings
-          </Link>
-          <SignOutForm />
-        </div>
+      </aside>
+
+      {/* Main column */}
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col gap-5 p-5 pl-2 md:max-w-[1040px]">
+        {/* Mobile nav strip */}
+        <nav aria-label="Main navigation" className="flex gap-2 overflow-x-auto pb-1 md:hidden">
+          {[
+            { href: ROUTES.dashboard, label: 'Dashboard' },
+            { href: ROUTES.practice, label: 'Practice' },
+            { href: ROUTES.omr, label: 'OMR' },
+            { href: ROUTES.questions, label: 'Questions' },
+            { href: ROUTES.documents, label: 'Notes & PDFs' },
+            { href: ROUTES.currentAffairs, label: 'Current Affairs' },
+            { href: ROUTES.ai, label: 'AI' },
+            { href: ROUTES.settings, label: 'Settings' },
+          ].map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="shrink-0 rounded-full border border-warm-border bg-warm-sidebar/95 px-3 py-1.5 text-label-sm font-semibold text-ink-primary no-underline"
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+
+        <DashboardHome
+          displayName={profile?.displayName ?? null}
+          email={user?.email ?? null}
+          timezone={timezone}
+          stats={stats}
+          timeZone={timezone}
+        />
+
+        <p className="sr-only">{APP_NAME} — personal study project. Not an official PSC service.</p>
       </div>
-
-      <section className="rounded-md border border-slate-200 bg-white p-4">
-        <h2 className="text-base font-semibold text-slate-900">Account</h2>
-        <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="text-slate-500">Email</dt>
-            <dd className="text-slate-900">{user.email ?? 'Not available'}</dd>
-          </div>
-          <div>
-            <dt className="text-slate-500">Display name</dt>
-            <dd className="text-slate-900">{profile?.displayName ?? 'Not set yet'}</dd>
-          </div>
-          <div>
-            <dt className="text-slate-500">Preferred language</dt>
-            <dd className="text-slate-900">
-              {preferences ? languageLabel(preferences.preferredLanguage) : 'No preference row yet'}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-slate-500">Time zone</dt>
-            <dd className="text-slate-900">{preferences?.timezone ?? 'No preference row yet'}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <EmptyState
-        title="No study data yet"
-        description="Uploaded PDFs, chapters and notes live under Documents. There is no syllabus, no question bank, no practice session and no exam simulation in this version. Nothing on this page is a score or a streak."
-      />
-
-      <section className="rounded-md border border-slate-200 bg-white p-4 text-sm text-slate-700">
-        <h2 className="text-base font-semibold text-slate-900">Planned, not started</h2>
-        <ul className="mt-2 list-disc space-y-1 pl-5">
-          <li>Paper I syllabus (Stage 2)</li>
-          <li>Question bank and practice (next)</li>
-          <li>Exam simulation and OMR (Stage 5)</li>
-          <li>AI assistant (Stage 6)</li>
-          <li>Progress and revision (Stage 8)</li>
-          <li>Reminders (Stage 9)</li>
-        </ul>
-        <p className="mt-3 text-xs text-slate-500">
-          Paper II and Paper III stay empty until official PSC material is verified.
-        </p>
-      </section>
     </div>
   );
 }

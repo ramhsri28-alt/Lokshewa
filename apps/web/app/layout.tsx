@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import Link from 'next/link';
+import { ScenicShell } from '@/components/dashboard/scrim-shell';
 import './globals.css';
 import { APP_NAME } from '@shared/constants/app';
 
@@ -17,22 +17,24 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
+const fontLinks = [
+  'https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=Red+Hat+Mono:wght@500;600&display=swap',
+];
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
+      <head>
+        {fontLinks.map((href) => (
+          <link key={href} rel="preconnect" href="https://fonts.googleapis.com" />
+        ))}
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        {fontLinks.map((href) => (
+          <link key={href} href={href} rel="stylesheet" />
+        ))}
+      </head>
       <body className="min-h-full antialiased">
-        <div className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col px-4 py-6 sm:px-6">
-          <header className="mb-8 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
-            <Link href="/" className="text-lg font-semibold text-slate-900 no-underline">
-              {APP_NAME}
-            </Link>
-            <span className="text-xs text-slate-500">Nepal PSC · Nayab Subba</span>
-          </header>
-          <main className="flex-1">{children}</main>
-          <footer className="mt-10 border-t border-slate-200 pt-4 text-xs text-slate-500">
-            Personal study project. Not an official PSC service.
-          </footer>
-        </div>
+        <ScenicShell>{children}</ScenicShell>
       </body>
     </html>
   );

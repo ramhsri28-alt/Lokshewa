@@ -10,8 +10,16 @@ describe('protected route guard', () => {
     expect(isProtectedPath('/')).toBe(false);
   });
 
-  it('sends a signed-out visitor from the dashboard to the sign-in page', () => {
+  it('allows a signed-out visitor to open the dashboard (temporary public access)', () => {
     expect(decideRouteAccess({ pathname: '/dashboard', isAuthenticated: false })).toEqual({
+      type: 'allow',
+    });
+  });
+
+  it('still sends a signed-out visitor from the dashboard to the sign-in page when the gate is on', () => {
+    expect(
+      decideRouteAccess({ pathname: '/dashboard', isAuthenticated: false, dashboardAuthDisabled: false }),
+    ).toEqual({
       type: 'redirect',
       to: '/login?next=%2Fdashboard',
       reason: 'not_signed_in',
