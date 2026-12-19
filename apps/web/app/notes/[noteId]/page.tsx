@@ -13,6 +13,7 @@ import {
 import { ActionButton } from '@/components/documents/action-buttons';
 import { SyllabusMapping } from '@/components/documents/syllabus-mapping';
 import { DeleteNoteButton, GenerateAiNoteButton } from '@/components/notes/note-actions';
+import { NoteChat } from '@/components/notes/note-chat';
 import { NoteEditor } from '@/components/notes/note-forms';
 import { ConfigNotice } from '@/components/ui/config-notice';
 import { requireUser } from '@/lib/auth/require-user';
@@ -53,6 +54,9 @@ export default async function NoteDetailPage({ params }: { params: Promise<{ not
 
   const bundle = result.data!;
   const note = bundle.note;
+  const sourceTextMatch = note.body.match(/\n\nSource text \(OCR\)\n([\s\S]*)$/);
+  const originalSourceText =
+    sourceTextMatch && sourceTextMatch[1] ? sourceTextMatch[1].trim() : null;
   const topics = await listMappingTopicOptions(supabase);
   const editable = note.status !== 'approved';
 
@@ -120,6 +124,20 @@ export default async function NoteDetailPage({ params }: { params: Promise<{ not
           editable={editable}
         />
       </section>
+
+      {originalSourceText ? (
+        <section className="rounded-md border border-slate-200 bg-white p-4">
+          <h2 className="text-base font-semibold text-slate-900">Original source text (reference)</h2>
+          <p className="mt-1 text-xs text-slate-500">
+            This text is kept as the reference. The chat edits only the note above.
+          </p>
+          <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-slate-50 p-3 text-xs text-slate-800">
+            {originalSourceText}
+          </pre>
+        </section>
+      ) : null}
+
+      {editable ? <NoteChat noteId={note.id} /> : null}
 
       <section className="rounded-md border border-slate-200 bg-white p-4">
         <h2 className="text-base font-semibold text-slate-900">Source references</h2>

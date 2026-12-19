@@ -767,6 +767,119 @@ export async function generateAiNote(...args: any[]): Promise<ApiResult<StudyNot
   return updated;
 }
 
-export const generateNote = generateAiNote;
-export const generateNoteWithAi = generateAiNote;
-export const generateAiNoteForNote = generateAiNote;
+export async function editNoteWithChat(input: {
+  client: SupabaseClient;
+  userId: string;
+  noteId: string;
+  instruction: string;
+  router?: AiRouter;
+}): Promise<ApiResult<{ note: StudyNote; reply: string; previousBody: string }>> {
+  const instruction = input.instruction.trim();
+  if (instruction.length === 0) {
+    return fail('invalid_input', 'Write an instruction for the note.');
+  }
+  if (instruction.length > 2000) {
+    return fail('invalid_input', 'The instruction is too long. Keep it under 2000 characters.');
+  }
+
+  const existing = await getNoteForUser(input.client, input.userId, input.noteId);
+  if (existing.error) return { data: null, error: existing.error };
+  const note = existing.data;
+  if (!note) return fail('not_found', 'That note was not found.');
+  if (note.status === 'approved') {
+    return fail('conflict', 'An approved note cannot be changed. Create a new revision first.');
+  }
+
+  const protectedMarkers = ['\n\nSource text (OCR)\n'];
+  let idx = -1;
+  for (const marker of protectedMarkers) {
+    const found = note.body.indexOf(marker);
+    if (found !== -1 && (idx === -1 || found < idx)) idx = found;
+  }
+  const editableRaw = idx === -1 ? note.body : note.body.slice(0, idx);
+  const protectedSuffix = idx === -1 ? '' : note.body.slice(idx);
+
+  const cleanedEditable = editableRaw
+    .replace(/^AI-(?:generated|extracted|edited) note \(needs review\)\n\n/i, '')
+    .trim();
+
+  if (cleanedEditable.length === 0 && protectedSuffix.length === 0) {
+    return fail('invalid_input', 'This note has no text to edit.');
+  }
+
+  const sourceForAi = cleanedEditable.length > 0 ? cleanedEditable : note.body.trim();
+
+  const router =
+    input.router ?? (await createOwnerAwareAiRouter({ supabase: input.client, userId: input.userId }));
+  if (!router.config.enabled || router.providers.length === 0) {
+    return fail(
+      'provider_not_configured',
+      'Note chat needs a configured AI provider. Save an AI provider key in Settings first.',
+    );
+  }
+
+  const messages = [
+    {
+      role: 'system' as const,
+      content:
+        'You edit a study note according to the user\'s instruction. Apply exactly what the user asks and nothing else. ' +
+        'Keep the same language as the note. Keep facts; do not invent facts. Keep bullet points if they exist. ' +
+        'Return JSON only with two keys: "summary" (one short sentence saying what you changed) and "content" ' +
+        '(the full updated note content). Do not include the protected source section; it is added separately.',
+    },
+    {
+      role: 'user' as const,
+      content: `Current note content:\n${sourceForAi}\n\nInstruction: ${instruction}\n\nReturn JSON only.`,
+    },
+  ];
+
+  const generated = await router.generate({
+    userId: input.userId,
+    messages,
+    maxOutputTokens: Math.min(router.config.maxOutputTokens, 2000),
+    temperature: 0.2,
+  });
+  if (generated.error || !generated.data) {
+    return fail(
+      (generated.error?.code as any) ?? 'provider_unavailable',
+      generated.error?.message ?? 'The AI provider could not edit this note.',
+    );
+  }
+
+  let summary = 'Updated the note as you asked.';
+  let newContent = generated.data.text.trim();
+  try {
+    const match = newContent.match(/\{[\s\S]*\}/);
+    if (match) {
+      const parsed = JSON.parse(match[0]) as { summary?: unknown; content?: unknown };
+      if (typeof parsed.content === 'string' && parsed.content.trim().length > 0) {
+        newContent = parsed.content.trim();
+      }
+      if (typeof parsed.summary === 'string' && parsed.summary.trim().length > 0) {
+        summary = parsed.summary.trim();
+      }
+    }
+  } catch {
+    // Keep the raw text as content and the default summary.
+  }
+
+  const marking = 'AI-edited note (needs review)';
+  const newBody = `${marking}\n\n${newContent}${protectedSuffix}`.slice(0, LIBRARY_LIMITS.noteBodyMaxLength);
+
+  const nextStatus = note.status === 'rejected' ? 'draft' : 'needs_review';
+  const updated = await updateNoteRow(input.client, input.userId, input.noteId, {
+    body: newBody,
+    status: nextStatus,
+    generationSource: 'ai_pending',
+    generationProvider: generated.data.provider,
+    aiModel: generated.data.model,
+  });
+  if (updated.error) return { data: null, error: updated.error };
+
+  return {
+    data: { note: updated.data!, reply: summary, previousBody: note.body },
+    error: null,
+  };
+}
+
+export const chatEditNote = editNoteWithChat;
