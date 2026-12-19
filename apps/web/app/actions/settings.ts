@@ -9,6 +9,8 @@ import {
 import { aiOwnerSettingsSchema } from '@shared/schemas/ai-settings';
 import { updateProfileDisplayName, updatePreferences } from '@services/database/profiles-repository';
 import { isAppOwner } from '@services/database/news-repository';
+import { fetchOpenAiModels } from '@services/ai/model-list';
+import { aiProviderPresetById } from '@shared/constants/ai-providers';
 import { settingsUpdateSchema } from '@shared/schemas/preferences';
 import { toFieldErrors } from '@shared/schemas/auth';
 import { ROUTES } from '@shared/constants/app';
@@ -133,5 +135,51 @@ export async function saveAiProviderAction(
   } catch (error) {
     if (error instanceof ConfigError) return CONFIG_ERROR_STATE;
     return { status: 'error', code: 'server_error', message: 'Saving failed. Try again.' };
+  }
+}
+
+/**
+ * Load the model list for a provider. Owner only.
+ *
+ * The key may be empty; in that case the previously saved key is used.
+ * The key is never returned to the browser and never logged.
+ */
+export async function fetchAiModelsAction(
+  providerId: string,
+  apiKey: string,
+): Promise<{ models: { id: string; name: string }[]; error?: string }> {
+  try {
+    const user = await requireUser(ROUTES.settings);
+    const supabase = await createServerSupabaseClient();
+
+    const owner = await isAppOwner(supabase);
+    if (owner.error || !owner.data) {
+      return { models: [], error: 'Only the owner account can load models.' };
+    }
+
+    const preset = aiProviderPresetById(providerId);
+    if (!preset) {
+      return { models: [], error: 'Unknown provider.' };
+    }
+
+    let key = apiKey.trim();
+    if (!key) {
+      const existing = await getAiOwnerSettings(supabase, user.id);
+      if (existing.error) {
+        return { models: [], error: 'Could not read saved settings.' };
+      }
+      key = existing.data?.apiKey ?? '';
+    }
+
+    const result = await fetchOpenAiModels({
+      baseUrl: preset.baseUrl,
+      apiKey: key,
+    });
+    return { models: result.models, error: result.error };
+  } catch (error) {
+    if (error instanceof ConfigError) {
+      return { models: [], error: 'Server is not configured yet.' };
+    }
+    return { models: [], error: 'Loading models failed. Try again.' };
   }
 }

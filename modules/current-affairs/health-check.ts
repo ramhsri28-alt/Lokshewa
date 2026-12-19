@@ -34,8 +34,8 @@ export interface SourceCheckDependencies {
   now?: () => number;
 }
 
-function healthAfter(source: NewsSource, update: Partial<NewsSource>): NewsSourceHealth {
-  return sourceHealth({ ...source, ...update });
+function healthAfter(source: NewsSource, update: Partial<NewsSource>, nowMs: number): NewsSourceHealth {
+  return sourceHealth({ ...source, ...update }, nowMs);
 }
 
 export async function checkSource(
@@ -80,7 +80,7 @@ export async function checkSource(
         lastSuccessAt: checkedAt,
         lastStatus: 'ok',
         consecutiveFailures: 0,
-      }),
+      }, now()),
     };
   } catch (error) {
     const durationMs = now() - startedAt;
@@ -113,7 +113,7 @@ export async function checkSource(
         lastCheckedAt: checkedAt,
         lastStatus: 'failed',
         consecutiveFailures: failures,
-      }),
+      }, now()),
     };
   }
 }
