@@ -1,5 +1,5 @@
 import { after } from 'next/server';
-import { processDocumentById } from '@modules/notes-intelligence';
+import { createOwnerAwareOcrEngine, processDocumentById } from '@modules/notes-intelligence';
 import { getDocumentForUser, updateDocumentRow } from '@services/database/documents-repository';
 import { processDocumentSchema } from '@shared/schemas/library';
 import { statusForError } from '@/lib/api/responses';
@@ -56,6 +56,7 @@ export async function POST(
     pageStart: parsed.data.pageStart ?? null,
     pageEnd: parsed.data.pageEnd ?? null,
     retryFailedOnly: parsed.data.retryFailedOnly,
+    deps: { ocr: createOwnerAwareOcrEngine(supabase, user.id) },
   };
   after(async () => {
     await processDocumentById(supabase, user.id, documentId, options);

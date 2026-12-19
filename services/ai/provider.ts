@@ -11,12 +11,19 @@ import type { AiErrorKind, AiGeneratedText, AiPromptMessage } from '../../shared
  * - A mock adapter reports `isMock`, so its text is never shown as a real answer.
  */
 
+export interface AiImageInput {
+  mimeType: string;
+  base64: string;
+}
+
 export interface AiGenerateRequest {
   model: string;
   messages: readonly AiPromptMessage[];
   maxOutputTokens: number;
   temperature?: number;
   timeoutMs: number;
+  /** Optional images attached to the last user turn (vision models). */
+  images?: readonly AiImageInput[];
   /** Injectable for tests. Defaults to the global fetch. */
   fetchImpl?: typeof fetch;
 }

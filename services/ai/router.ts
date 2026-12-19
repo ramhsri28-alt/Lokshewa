@@ -11,6 +11,7 @@ import {
   AiProviderError,
   messageForKind,
   type AiGenerateRequest,
+  type AiImageInput,
   type AiProvider,
 } from './provider';
 import { createMockProvider } from './providers/mock';
@@ -30,6 +31,7 @@ export interface AiRouterRequest {
   messages: readonly AiPromptMessage[];
   maxOutputTokens?: number;
   temperature?: number;
+  images?: readonly AiImageInput[];
 }
 
 export interface AiProviderAttempt {
@@ -174,6 +176,7 @@ export function createAiRouter(config: AiConfig, options: AiRouterOptions = {}):
 
       const attempts: AiProviderAttempt[] = [];
       let lastKind: AiErrorKind = 'provider_not_configured';
+      let lastMessage: string | null = null;
 
       for (const [providerIndex, provider] of usable.entries()) {
         const model =
@@ -190,6 +193,7 @@ export function createAiRouter(config: AiConfig, options: AiRouterOptions = {}):
             maxOutputTokens: request.maxOutputTokens ?? config.maxOutputTokens,
             temperature: request.temperature,
             timeoutMs: config.timeoutMs,
+            images: request.images,
             fetchImpl: options.fetchImpl,
           };
           try {
@@ -228,6 +232,7 @@ export function createAiRouter(config: AiConfig, options: AiRouterOptions = {}):
                 ? error
                 : new AiProviderError('unknown', 'The provider failed.', provider.id);
             lastKind = providerError.kind;
+            lastMessage = providerError.message;
             const durationMs = now() - attemptStartedAt;
             log({
               event: 'ai_provider_attempt',
@@ -247,7 +252,21 @@ export function createAiRouter(config: AiConfig, options: AiRouterOptions = {}):
         }
       }
 
-      return { data: null, error: toApiError(lastKind) };
+      const fallbackMessage = messageForKind(lastKind);
+      // Never copy a provider message that may contain a secret (for example a
+      // bearer token or an API key). Only the safe, vendor-supplied reason is
+      // shown, such as "wrong key" or "unknown model".
+      const safeMessage =
+        lastMessage && !/bearer|sk-|api[_ -]?key\s*[:=]/i.test(lastMessage)
+          ? lastMessage
+          : null;
+      return {
+        data: null,
+        error: {
+          code: errorCodeFor(lastKind),
+          message: safeMessage && safeMessage.trim().length > 0 ? safeMessage : fallbackMessage,
+        },
+      };
     },
   };
 }

@@ -7,7 +7,7 @@ import {
 } from '../../services/database/ai-settings-repository';
 import { AI_PROVIDER_AUTO_MODEL } from '../../shared/constants/ai-providers';
 import { aiProviderPresetByBaseUrl } from '../../shared/constants/ai-providers';
-import { fetchOpenAiModels, pickAutoModel } from '../../services/ai/model-list';
+import { fetchOpenAiModels, pickAutoModel, resolveAutoModel } from '../../services/ai/model-list';
 
 /**
  * Build the env source for one request.
@@ -49,12 +49,11 @@ export async function resolveAiEnvSource(
 
   let model = saved.model;
   if (model.trim().toLowerCase() === AI_PROVIDER_AUTO_MODEL) {
-    const fetched = await fetchOpenAiModels({
+    const picked = await resolveAutoModel({
       baseUrl: saved.baseUrl,
       apiKey: saved.apiKey,
       fetchImpl,
     });
-    const picked = pickAutoModel(fetched.models);
     if (picked) {
       model = picked;
     } else {

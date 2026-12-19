@@ -7,3 +7,4 @@ export * from './study-package';
 export * from './syllabus-mapping';
 export * from './document-service';
 export * from './note-service';
+export * from './ai-ocr';

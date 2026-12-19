@@ -64,12 +64,16 @@ export function pickAutoModel(available: AiModelOption[]): string | null {
   if (chat.length === 0) return available[0]?.id ?? null;
   const score = (id: string): number => {
     const lower = id.toLowerCase();
-    if (lower.includes('flash')) return 0;
-    if (lower.includes('gpt-oss-120')) return 1;
-    if (lower.includes('gpt-oss-20')) return 2;
-    if (lower.includes('versatile')) return 3;
-    if (lower.includes('instant')) return 4;
-    if (lower.includes('neon') || lower.includes('carbon') || lower.includes('hydrogen')) return 5;
+    if (lower.includes('flash-lite') && lower.includes('latest')) return 0;
+    if (lower.includes('latest')) return 1;
+    if (lower.includes('flash-lite')) return 2;
+    if (lower.includes('flash')) return 3;
+    if (lower.includes('gpt-oss-120')) return 4;
+    if (lower.includes('gpt-oss-20')) return 5;
+    if (lower.includes('versatile')) return 6;
+    if (lower.includes('instant')) return 7;
+    if (lower.includes('neon') || lower.includes('carbon') || lower.includes('hydrogen')) return 8;
+    if (lower.includes('preview')) return 20;
     return 10;
   };
   const sorted = [...chat].sort((a, b) => {
@@ -130,4 +134,90 @@ export async function fetchOpenAiModels(options: {
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Resolve the model to use when the saved setting is "auto".
+ *
+ * Fetches the provider list, filters out non-chat models, and probes a few
+ * likely candidates with a tiny request so a deprecated or unavailable model
+ * is never chosen. Falls back to a sensible default when probing is not
+ * possible. The key is never included in any returned value.
+ */
+export async function resolveAutoModel(options: {
+  baseUrl: string;
+  apiKey: string;
+  fetchImpl?: typeof fetch;
+}): Promise<string | null> {
+  const fetched = await fetchOpenAiModels(options);
+  const presetModule = await import('../../shared/constants/ai-providers');
+  const preset = presetModule.aiProviderPresetByBaseUrl(options.baseUrl);
+  if (fetched.error || fetched.models.length === 0) {
+    return preset?.fallbackModel ?? pickAutoModel([]);
+  }
+
+  const chat = fetched.models.filter((model) => isChatModel(model.id));
+  if (chat.length === 0) {
+    return fetched.models[0]?.id ?? preset?.fallbackModel ?? null;
+  }
+
+  const score = (id: string): number => {
+    const lower = id.toLowerCase();
+    if (lower.includes('flash-lite') && lower.includes('latest')) return 0;
+    if (lower.includes('latest')) return 1;
+    if (lower.includes('flash-lite')) return 2;
+    if (lower.includes('flash')) return 3;
+    if (lower.includes('gpt-oss-120')) return 4;
+    if (lower.includes('gpt-oss-20')) return 5;
+    if (lower.includes('versatile')) return 6;
+    if (lower.includes('instant')) return 7;
+    if (lower.includes('preview')) return 20;
+    return 10;
+  };
+  const candidates = [...chat]
+    .sort((a, b) => {
+      const diff = score(a.id) - score(b.id);
+      if (diff !== 0) return diff;
+      return a.id.localeCompare(b.id);
+    })
+    .slice(0, 5);
+
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const baseUrl = options.baseUrl.trim().replace(/\/+$/, '');
+  const apiKey = options.apiKey.trim();
+
+  for (const candidate of candidates) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8_000);
+    try {
+      const response = await fetchImpl(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: candidate.id,
+          messages: [{ role: 'user', content: 'Hi' }],
+          max_tokens: 16,
+        }),
+        signal: controller.signal,
+      });
+      if (!response.ok) continue;
+      const payload = (await response.json().catch(() => null)) as
+        | { choices?: { message?: { content?: unknown } }[] }
+        | null;
+      const content = payload?.choices?.[0]?.message?.content;
+      if (typeof content === 'string' && content.trim().length > 0) {
+        return candidate.id;
+      }
+    } catch {
+      // Try the next candidate.
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // No candidate answered. Fall back to the best-looking one.
+  return candidates[0]?.id ?? pickAutoModel(fetched.models) ?? preset?.fallbackModel ?? null;
 }

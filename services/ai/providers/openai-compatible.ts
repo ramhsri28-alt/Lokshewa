@@ -30,6 +30,46 @@ interface ChatCompletionResponse {
   usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
 }
 
+interface ContentPart {
+  type: string;
+  text?: string;
+  image_url?: { url: string };
+}
+
+function buildMessages(
+  messages: readonly { role: string; content: string }[],
+  images: readonly { mimeType: string; base64: string }[],
+): unknown[] {
+  if (images.length === 0) return messages.map((message) => ({ ...message }));
+  const result = messages.map((message) => ({ role: message.role, content: message.content as string | ContentPart[] }));
+  // Attach images to the last user turn, or add a user turn when there is none.
+  let targetIndex = -1;
+  for (let i = result.length - 1; i >= 0; i -= 1) {
+    const entry = result[i];
+    if (entry && entry.role === 'user') {
+      targetIndex = i;
+      break;
+    }
+  }
+  const parts: ContentPart[] = [];
+  if (targetIndex >= 0) {
+    const entry = result[targetIndex]!;
+    if (typeof entry.content === 'string' && entry.content.trim().length > 0) {
+      parts.push({ type: 'text', text: entry.content });
+    }
+  }
+  for (const image of images) {
+    parts.push({ type: 'image_url', image_url: { url: `data:${image.mimeType};base64,${image.base64}` } });
+  }
+  if (parts.length === 0) parts.push({ type: 'text', text: 'Extract the text from the attached image.' });
+  if (targetIndex >= 0) {
+    result[targetIndex]!.content = parts;
+  } else {
+    result.push({ role: 'user', content: parts });
+  }
+  return result;
+}
+
 export function createOpenAiCompatibleProvider(options: OpenAiCompatibleOptions): AiProvider {
   const baseUrl = options.baseUrl.replace(/\/+$/, '');
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -46,6 +86,9 @@ export function createOpenAiCompatibleProvider(options: OpenAiCompatibleOptions)
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), request.timeoutMs);
       try {
+        // Vision models accept an OpenAI-style content array. When images are
+        // attached, turn the last user message into a multimodal turn.
+        const messages = buildMessages(request.messages, request.images ?? []);
         const response = await (request.fetchImpl ?? fetchImpl)(`${baseUrl}/chat/completions`, {
           method: 'POST',
           headers: {
@@ -54,7 +97,7 @@ export function createOpenAiCompatibleProvider(options: OpenAiCompatibleOptions)
           },
           body: JSON.stringify({
             model: request.model,
-            messages: request.messages,
+            messages,
             max_tokens: request.maxOutputTokens,
             ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
           }),
@@ -62,11 +105,28 @@ export function createOpenAiCompatibleProvider(options: OpenAiCompatibleOptions)
         });
 
         if (!response.ok) {
-          throw new AiProviderError(
-            kindForStatus(response.status),
-            `The AI server answered with ${response.status}.`,
-            'openai_compatible',
-          );
+          let providerMessage = '';
+          try {
+            const raw = (await response.clone().json()) as unknown;
+            const errorPayload = (Array.isArray(raw) ? raw[0] : raw) as {
+              error?: { message?: unknown };
+              message?: unknown;
+            } | null;
+            const candidate =
+              typeof errorPayload?.error?.message === 'string'
+                ? errorPayload.error.message
+                : typeof errorPayload?.message === 'string'
+                  ? errorPayload.message
+                  : null;
+            if (candidate) providerMessage = candidate.trim().slice(0, 300);
+          } catch {
+            // Ignore a body that is not JSON.
+          }
+          const message =
+            providerMessage.length > 0
+              ? `${response.status}: ${providerMessage}`
+              : `The AI server answered with ${response.status}.`;
+          throw new AiProviderError(kindForStatus(response.status), message, 'openai_compatible');
         }
 
         const payload = (await readJson(response)) as ChatCompletionResponse | null;
