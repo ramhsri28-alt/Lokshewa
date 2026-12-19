@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ConfigError } from '@services/config/env';
 import { listDocuments } from '@modules/notes-intelligence';
+import { listNotesForUser } from '@services/database/notes-repository';
 import { ROUTES } from '@shared/constants/app';
 import {
   DOCUMENT_STATUS_LABELS,
@@ -31,6 +32,14 @@ export default async function DocumentsPage() {
 
   const supabase = await createServerSupabaseClient();
   const result = await listDocuments(supabase, user.id);
+  const notesResult = await listNotesForUser(supabase, user.id);
+  const notesByDocument = new Map<string, { title: string; status: string }[]>();
+  for (const note of notesResult.data ?? []) {
+    if (!note.documentId) continue;
+    const list = notesByDocument.get(note.documentId) ?? [];
+    list.push({ title: note.title, status: note.status });
+    notesByDocument.set(note.documentId, list);
+  }
 
   if (result.error) {
     return (
@@ -136,6 +145,12 @@ export default async function DocumentsPage() {
                 {document.progressPercent}%
                 {document.errorMessage ? ` · ${document.errorMessage}` : ''}
               </p>
+              {(notesByDocument.get(document.id) ?? []).length > 0 ? (
+                <p className="mt-1 text-xs font-medium text-emerald-700">
+                  Saved to notes:{' '}
+                  {(notesByDocument.get(document.id) ?? []).map((note) => note.title).join(', ')}
+                </p>
+              ) : null}
             </article>
           ))
         )}

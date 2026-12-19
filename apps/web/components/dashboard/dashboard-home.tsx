@@ -124,6 +124,30 @@ export function DashboardHome({ displayName, email, stats, timeZone }: Dashboard
         </blockquote>
       </section>
 
+      {/* Quick actions */}
+      <section aria-label="Quick actions" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          { href: ROUTES.documents, label: 'Upload document', icon: '📄', text: 'Add photos or PDFs' },
+          { href: ROUTES.notes, label: 'Open notes', icon: '📝', text: 'Review extracted text' },
+          { href: ROUTES.practice, label: 'Start practice', icon: '🎯', text: 'Quiz yourself' },
+          { href: ROUTES.ai, label: 'Ask AI', icon: '✨', text: 'Chat with your notes' },
+        ].map((action) => (
+          <Link
+            key={action.href}
+            href={action.href}
+            className="flex items-center gap-3 rounded-2xl border border-warm-border bg-warm-card/95 p-4 no-underline shadow-sm transition-colors hover:bg-warm-pill"
+          >
+            <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent-peach text-xl text-accent-orange">
+              {action.icon}
+            </span>
+            <span className="flex flex-col">
+              <span className="text-label-md font-semibold text-ink-primary">{action.label}</span>
+              <span className="text-label-sm text-ink-secondary">{action.text}</span>
+            </span>
+          </Link>
+        ))}
+      </section>
+
       {/* Row 1 — real numbers only */}
       <section aria-label="Key Study Metrics" className="grid gap-4 sm:grid-cols-3">
         <article className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-warm-border bg-warm-card/95 p-4 text-center shadow-sm">

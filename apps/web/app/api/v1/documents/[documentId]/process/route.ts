@@ -56,6 +56,7 @@ export async function POST(
     pageStart: parsed.data.pageStart ?? null,
     pageEnd: parsed.data.pageEnd ?? null,
     retryFailedOnly: parsed.data.retryFailedOnly,
+    autoSaveNotes: true,
     deps: { ocr: createOwnerAwareOcrEngine(supabase, user.id) },
   };
   after(async () => {

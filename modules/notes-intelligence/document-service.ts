@@ -18,6 +18,8 @@ import { createSupabaseDocumentStorage } from '../../services/storage/document-s
 import { findDefaultExtractor } from '../../services/documents/text-extractor';
 import type { OcrEngine } from '../../shared/types/extraction';
 import { createOcrEngineFromEnv, ocrStatus } from '../../services/ocr';
+import { createOwnerAwareOcrEngine } from './ai-ocr';
+import { saveExtractedTextToNote } from './note-service';
 import {
   deleteChapterRow,
   deleteDocumentRow,
@@ -204,6 +206,8 @@ export interface ProcessOptions {
   pageEnd?: number | null;
   retryFailedOnly?: boolean;
   chunkSize?: number;
+  noteTopic?: string | null;
+  autoSaveNotes?: boolean;
   deps?: DocumentServiceDeps;
 }
 
@@ -258,7 +262,7 @@ export async function processDocumentById(
     return fail('conflict', 'No failed page needs a retry.');
   }
 
-  const ocr = options.deps?.ocr ?? createOcrEngineFromEnv();
+  const ocr = options.deps?.ocr ?? createOwnerAwareOcrEngine(client, userId);
   const source = {
     bytes: downloaded.data,
     mimeType: document.mimeType,
@@ -290,6 +294,35 @@ export async function processDocumentById(
       onlyFailedPages: options.retryFailedOnly ? failedPages : null,
       chunkSize: options.chunkSize,
     });
+
+    // Save extracted text into notes when requested. A save failure must not
+    // turn a successful extraction into a failed document.
+    try {
+      const shouldAutoSave = options.noteTopic !== undefined || options.autoSaveNotes === true;
+      if (shouldAutoSave) {
+        const pagesResult = await listPages(client, documentId);
+      const extractedPages = (pagesResult.data ?? [])
+        .filter((page) => page.status === 'extracted' && page.textContent.trim().length > 0)
+        .map((page) => ({ pageNumber: page.pageNumber, text: page.textContent, extractionMethod: page.extractionMethod }));
+      const pagesToSave =
+        options.noteTopic !== undefined
+          ? extractedPages
+          : extractedPages.filter((page) => page.extractionMethod === 'ocr');
+        if (pagesToSave.length > 0) {
+          await saveExtractedTextToNote({
+            client,
+            userId,
+            documentId,
+            topic: options.noteTopic ?? null,
+            documentTitle: document.title,
+            pages: pagesToSave,
+          });
+        }
+      }
+    } catch {
+      // Keep the extraction result even if the note save fails.
+    }
+
     return { data: result, error: null };
   } catch (error) {
     const apiError = toApiError(error, 'Processing stopped before every page was read.');
@@ -367,7 +400,7 @@ export async function loadDocumentBundle(
         originalBytes: 0,
         quotaBytes: LIBRARY_LIMITS.storageQuotaBytes,
       },
-      ocr: ocrStatus(deps.ocr ?? createOcrEngineFromEnv()),
+      ocr: ocrStatus(deps.ocr ?? createOwnerAwareOcrEngine(client, userId)),
       mappingTopics: topics.data ?? [],
       pageVerificationPossible: document.originalDeletedAt === null,
     },

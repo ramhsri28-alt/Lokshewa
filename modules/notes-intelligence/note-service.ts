@@ -554,3 +554,98 @@ export async function studyPackageForDocument(
 
   return { data: packages, error: null };
 }
+
+// ---- Auto-save extracted text ---------------------------------------------
+
+export interface SaveExtractedTextToNoteInput {
+  client: SupabaseClient;
+  userId: string;
+  documentId: string;
+  topic: string | null;
+  documentTitle: string;
+  pages: readonly { pageNumber: number; text: string }[];
+}
+
+/**
+ * Save extracted page text into a note with the chosen topic. A matching topic
+ * note is reused and the new text is appended, so one topic keeps one note.
+ * The text is marked as unverified because it came from OCR or extraction.
+ */
+export async function saveExtractedTextToNote(
+  input: SaveExtractedTextToNoteInput,
+): Promise<ApiResult<StudyNote>> {
+  const title = (input.topic?.trim() || input.documentTitle || 'Uploaded notes')
+    .trim()
+    .slice(0, LIBRARY_LIMITS.noteTitleMaxLength);
+  const extracted = input.pages
+    .filter((page) => page.text.trim().length > 0)
+    .map((page) => `[Page ${page.pageNumber}]\n${page.text.trim()}`)
+    .join('\n\n');
+  if (extracted.trim().length === 0) {
+    return fail('conflict', 'There is no extracted text to save into notes.');
+  }
+
+  const marked = `AI-extracted text (needs review)\n\n${extracted}`.slice(0, LIBRARY_LIMITS.noteBodyMaxLength);
+
+  const existingNotes = await listNotesForUser(input.client, input.userId);
+  if (existingNotes.error) return { data: null, error: existingNotes.error };
+
+  const existing = (existingNotes.data ?? []).find(
+    (note) => note.title.trim().toLowerCase() === title.toLowerCase(),
+  );
+
+  if (existing) {
+    const separator = `\n\n--- Added from ${input.documentTitle} on ${new Date().toISOString().slice(0, 10)} ---\n`;
+    const body = `${existing.body}${separator}${marked}`.slice(0, LIBRARY_LIMITS.noteBodyMaxLength);
+
+    const previousSources = await listSourcesForNote(input.client, existing.id);
+    if (previousSources.error) return { data: null, error: previousSources.error };
+    const pageNumbers = new Set((previousSources.data ?? []).map((source) => source.pageNumber));
+    const combinedSources = [
+      ...(previousSources.data ?? []).map((source) => ({
+        pageNumber: source.pageNumber ?? 1,
+        chapterId: source.chapterId,
+        excerpt: source.excerpt,
+      })),
+      ...input.pages
+        .filter((page) => !pageNumbers.has(page.pageNumber))
+        .map((page) => ({
+          pageNumber: page.pageNumber,
+          chapterId: null,
+          excerpt: page.text.trim().slice(0, LIBRARY_LIMITS.excerptMaxLength),
+        })),
+    ];
+
+    const updated = await updateNoteRow(input.client, input.userId, existing.id, { body });
+    if (updated.error) return { data: null, error: updated.error };
+    await replaceNoteSources(input.client, existing.id, input.documentId, combinedSources);
+    return updated;
+  }
+
+  const inserted = await insertNote(input.client, {
+    userId: input.userId,
+    documentId: input.documentId,
+    chapterId: null,
+    sectionId: null,
+    kind: 'freeform',
+    title,
+    body: marked,
+    language: 'ne',
+    status: 'needs_review',
+    generationSource: 'ai_pending',
+  });
+  if (inserted.error) return { data: null, error: inserted.error };
+
+  await replaceNoteSources(
+    input.client,
+    inserted.data.id,
+    input.documentId,
+    input.pages.map((page) => ({
+      pageNumber: page.pageNumber,
+      chapterId: null,
+      excerpt: page.text.trim().slice(0, LIBRARY_LIMITS.excerptMaxLength),
+    })),
+  );
+
+  return inserted;
+}

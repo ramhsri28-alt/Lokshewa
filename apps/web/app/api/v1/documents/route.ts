@@ -38,6 +38,7 @@ export async function POST(request: Request): Promise<Response> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const titleValue = form.get('title');
   const descriptionValue = form.get('description');
+  const topicValue = form.get('topic');
 
   const result = await uploadDocument(auth.supabase, auth.user.id, {
     fileName: file.name,
@@ -53,7 +54,10 @@ export async function POST(request: Request): Promise<Response> {
   const { supabase, user } = auth;
   const documentId = result.data.id;
   after(async () => {
-    await processDocumentById(supabase, user.id, documentId);
+    await processDocumentById(supabase, user.id, documentId, {
+      noteTopic: typeof topicValue === 'string' && topicValue.trim().length > 0 ? topicValue.trim() : undefined,
+      autoSaveNotes: true,
+    });
   });
 
   return noStore(jsonOk(result.data, 201));
