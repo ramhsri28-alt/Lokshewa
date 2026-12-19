@@ -3,6 +3,7 @@ import { ROUTES } from '@shared/constants/app';
 import { PRACTICE_MODE_LABELS } from '@shared/constants/question-bank';
 import type { DashboardStats } from '@modules/progress-analytics/dashboard-stats';
 import { QuickAiBox } from './quick-ai-box';
+import { OnboardingCard } from './onboarding-card';
 
 export interface DashboardHomeProps {
   displayName: string | null;
@@ -10,6 +11,13 @@ export interface DashboardHomeProps {
   timezone: string;
   stats: DashboardStats;
   timeZone: string;
+  onboarding?: {
+    completed: boolean;
+    examDate: string | null;
+    studyHoursPerDay: number | null;
+    dailyQuestionTarget: number | null;
+    preferredLanguage: string;
+  } | null;
 }
 
 const QUOTES = [
@@ -63,7 +71,9 @@ function initials(name: string | null, email: string | null): string {
   return source.slice(0, 2).toUpperCase();
 }
 
-export function DashboardHome({ displayName, email, stats, timeZone }: DashboardHomeProps) {
+export function DashboardHome({ displayName, email, stats, timeZone, onboarding }: DashboardHomeProps) {
+  const onboardingData = onboarding ?? null;
+  const hasOnboarding = Boolean(onboardingData?.completed);
   const now = new Date();
   const greeting = greetingFor(now, timeZone);
   const quote = quoteForToday(now, timeZone);
@@ -124,6 +134,46 @@ export function DashboardHome({ displayName, email, stats, timeZone }: Dashboard
         </blockquote>
       </section>
 
+      {/* Onboarding */}
+      {!hasOnboarding ? <OnboardingCard /> : null}
+
+      {/* Countdown + daily target */}
+      {hasOnboarding ? (
+        <section aria-label="Exam countdown and daily target" className="grid gap-4 sm:grid-cols-2">
+          <CountdownCard examDate={onboardingData?.examDate ?? null} />
+          <DailyTargetCard
+            target={onboardingData?.dailyQuestionTarget ?? 10}
+            done={stats.mcqsSolvedToday ?? 0}
+          />
+        </section>
+      ) : null}
+
+      {/* Next step for new users */}
+      {!hasAnyActivity ? (
+        <section aria-label="Next step" className="rounded-2xl border border-warm-border bg-warm-card p-5 shadow-sm">
+          <h2 className="font-headline text-card-title text-ink-primary">Next step</h2>
+          <p className="mt-1 text-body-md text-ink-secondary">
+            {stats.documentCount === 0
+              ? 'Upload your first photo or PDF to start building notes.'
+              : 'Take a 5 question quiz to check what you remember.'}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Link
+              href={ROUTES.documents}
+              className="inline-flex items-center justify-center rounded-full bg-accent-orange px-5 py-2.5 text-label-md font-semibold text-white no-underline shadow-sm hover:bg-accent-orange-hover"
+            >
+              Upload your first photo
+            </Link>
+            <Link
+              href={ROUTES.practice}
+              className="inline-flex items-center justify-center rounded-full border border-warm-border bg-warm-sidebar px-5 py-2.5 text-label-md font-semibold text-ink-primary no-underline hover:bg-warm-pill"
+            >
+              Take a 5 question quiz
+            </Link>
+          </div>
+        </section>
+      ) : null}
+
       {/* Quick actions */}
       <section aria-label="Quick actions" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
@@ -172,9 +222,7 @@ export function DashboardHome({ displayName, email, stats, timeZone }: Dashboard
               </p>
             </div>
           )}
-          <Link href={ROUTES.practice} className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-accent-orange px-4 py-2.5 text-label-md text-white no-underline shadow-sm transition-colors hover:bg-accent-orange-hover">
-            <span aria-hidden="true">▶</span><span>Start a Quiz</span>
-          </Link>
+
         </article>
 
         <article className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-warm-border bg-warm-card/95 p-4 text-center shadow-sm">
@@ -194,9 +242,7 @@ export function DashboardHome({ displayName, email, stats, timeZone }: Dashboard
               {stats.activeDaysThisWeek} active day{stats.activeDaysThisWeek === 1 ? '' : 's'} in the last 7 days
             </p>
           </div>
-          <Link href={ROUTES.practice} className="inline-flex w-full items-center justify-center rounded-full border border-warm-border bg-accent-peach px-4 py-2.5 text-label-md text-ink-primary no-underline transition-colors hover:bg-warm-pill">
-            Start Practicing
-          </Link>
+
         </article>
 
         <article className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-warm-border bg-warm-card/95 p-4 text-center shadow-sm">
@@ -218,9 +264,7 @@ export function DashboardHome({ displayName, email, stats, timeZone }: Dashboard
                 : 'Keep it going — study today to extend your streak'}
             </p>
           </div>
-          <Link href={ROUTES.practice} className="inline-flex w-full items-center justify-center rounded-full border border-warm-border bg-accent-peach px-4 py-2.5 text-label-md text-ink-primary no-underline transition-colors hover:bg-warm-pill">
-            Start Today
-          </Link>
+
         </article>
       </section>
 
@@ -305,7 +349,7 @@ export function DashboardHome({ displayName, email, stats, timeZone }: Dashboard
           </div>
         </article>
 
-        <article className="flex flex-col justify-between gap-3 rounded-2xl bg-gradient-to-br from-accent-indigo to-accent-violet p-4 text-white shadow-sm">
+        <article className="flex flex-col justify-between gap-3 rounded-2xl bg-gradient-to-br from-accent-orange-hover to-accent-orange p-4 text-white shadow-sm">
           <QuickAiBox />
         </article>
       </section>
@@ -334,19 +378,78 @@ export function DashboardHome({ displayName, email, stats, timeZone }: Dashboard
         </div>
       </section>
 
-      {/* Bottom banner */}
-      <section className="flex items-center justify-between gap-4 rounded-2xl border border-warm-border bg-warm-card/90 px-5 py-3 shadow-sm">
-        <div className="flex items-center gap-3">
-          <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-peach text-accent-orange">💡</span>
-          <div className="flex flex-col">
-            <h2 className="font-headline text-label-md text-ink-primary">Let&apos;s get started!</h2>
-            <p className="text-label-sm text-ink-secondary">Take a quick quiz or review today&apos;s Current Affairs brief.</p>
-          </div>
-        </div>
-        <Link href={ROUTES.practice} className="shrink-0 rounded-full border border-warm-border bg-accent-peach px-4 py-2 text-label-md text-ink-primary no-underline transition-colors hover:bg-warm-pill">
-          Explore Features
-        </Link>
-      </section>
+
     </div>
+  );
+}
+
+function daysUntil(examDate: string | null, now: Date): number | null {
+  if (!examDate) return null;
+  const target = new Date(`${examDate}T00:00:00`);
+  if (Number.isNaN(target.getTime())) return null;
+  const diff = target.getTime() - now.getTime();
+  return Math.ceil(diff / 86400000);
+}
+
+function CountdownCard({ examDate }: { examDate: string | null }) {
+  const now = new Date();
+  const days = daysUntil(examDate, now);
+  return (
+    <article className="flex flex-col justify-between gap-3 rounded-2xl border border-warm-border bg-warm-card p-4 shadow-sm">
+      <div className="flex items-center gap-2">
+        <span aria-hidden="true" className="text-lg text-accent-orange">⏳</span>
+        <h2 className="font-headline text-card-title text-ink-primary">Exam countdown</h2>
+      </div>
+      {days === null ? (
+        <p className="text-body-md text-ink-secondary">Set your exam date in onboarding.</p>
+      ) : days < 0 ? (
+        <p className="text-body-md text-ink-secondary">Exam date passed. Update it in Settings.</p>
+      ) : (
+        <div>
+          <p className="font-mono font-headline text-metric tabular-nums text-ink-primary">{days}</p>
+          <p className="text-label-sm text-ink-secondary">days until your exam</p>
+        </div>
+      )}
+      {examDate ? <p className="text-label-sm text-ink-secondary">Date: {examDate}</p> : null}
+    </article>
+  );
+}
+
+function DailyTargetCard({ target, done }: { target: number; done: number }) {
+  const safeTarget = target > 0 ? target : 10;
+  const pct = Math.min(100, Math.round((done / safeTarget) * 100));
+  const radius = 36;
+  const circumference = 2 * Math.PI * radius;
+  const dash = (pct / 100) * circumference;
+  return (
+    <article className="flex flex-col justify-between gap-3 rounded-2xl border border-warm-border bg-warm-card p-4 shadow-sm">
+      <div className="flex items-center gap-2">
+        <span aria-hidden="true" className="text-lg text-status-emerald">🎯</span>
+        <h2 className="font-headline text-card-title text-ink-primary">Daily target</h2>
+      </div>
+      <div className="flex items-center gap-4">
+        <svg width="90" height="90" viewBox="0 0 90 90" aria-hidden="true">
+          <circle cx="45" cy="45" r={radius} fill="none" stroke="#f0dec8" strokeWidth="8" />
+          <circle
+            cx="45"
+            cy="45"
+            r={radius}
+            fill="none"
+            stroke="#c2410c"
+            strokeWidth="8"
+            strokeDasharray={`${dash} ${circumference - dash}`}
+            strokeLinecap="round"
+            transform="rotate(-90 45 45)"
+          />
+          <text x="45" y="50" textAnchor="middle" className="fill-ink-primary text-[14px] font-bold">
+            {pct}%
+          </text>
+        </svg>
+        <div>
+          <p className="font-mono font-headline text-metric tabular-nums text-ink-primary">{done}/{safeTarget}</p>
+          <p className="text-label-sm text-ink-secondary">questions today</p>
+        </div>
+      </div>
+    </article>
   );
 }

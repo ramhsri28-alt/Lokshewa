@@ -60,6 +60,10 @@ export interface UserPreferencesRecord {
   userId: string;
   preferredLanguage: Language;
   timezone: string;
+  examDate: string | null;
+  studyHoursPerDay: number | null;
+  dailyQuestionTarget: number | null;
+  onboardingCompletedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -68,17 +72,26 @@ interface PreferencesRow {
   user_id: string;
   preferred_language: string;
   timezone: string;
+  exam_date: string | null;
+  study_hours_per_day: number | null;
+  daily_question_target: number | null;
+  onboarding_completed_at: string | null;
   created_at: string;
   updated_at: string;
 }
 
-const PREFERENCE_COLUMNS = 'user_id, preferred_language, timezone, created_at, updated_at';
+const PREFERENCE_COLUMNS =
+  'user_id, preferred_language, timezone, exam_date, study_hours_per_day, daily_question_target, onboarding_completed_at, created_at, updated_at';
 
 function toPreferences(row: PreferencesRow): UserPreferencesRecord {
   return {
     userId: row.user_id,
     preferredLanguage: row.preferred_language === 'en' ? 'en' : 'ne',
     timezone: row.timezone,
+    examDate: row.exam_date,
+    studyHoursPerDay: row.study_hours_per_day,
+    dailyQuestionTarget: row.daily_question_target,
+    onboardingCompletedAt: row.onboarding_completed_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -108,6 +121,39 @@ export async function updatePreferences(
       preferred_language: values.preferredLanguage,
       timezone: values.timezone,
     })
+    .eq('user_id', userId)
+    .select(PREFERENCE_COLUMNS)
+    .single<PreferencesRow>();
+  if (error || !data) {
+    return { data: null, error: mapDatabaseError(error ?? { code: 'PGRST116' }) };
+  }
+  return { data: toPreferences(data), error: null };
+}
+
+export async function updateOnboarding(
+  client: SupabaseClient,
+  userId: string,
+  values: {
+    examDate: string | null;
+    studyHoursPerDay: number | null;
+    dailyQuestionTarget: number | null;
+    preferredLanguage?: Language;
+    timezone?: string;
+    completed: boolean;
+  },
+): Promise<ApiResult<UserPreferencesRecord>> {
+  const update: Record<string, unknown> = {
+    exam_date: values.examDate,
+    study_hours_per_day: values.studyHoursPerDay,
+    daily_question_target: values.dailyQuestionTarget,
+    onboarding_completed_at: values.completed ? new Date().toISOString() : null,
+  };
+  if (values.preferredLanguage) update.preferred_language = values.preferredLanguage;
+  if (values.timezone) update.timezone = values.timezone;
+
+  const { data, error } = await client
+    .from('user_preferences')
+    .update(update)
     .eq('user_id', userId)
     .select(PREFERENCE_COLUMNS)
     .single<PreferencesRow>();

@@ -18,6 +18,10 @@ export interface UserPreferences {
   userId: string;
   preferredLanguage: Language;
   timezone: string;
+  examDate: string | null;
+  studyHoursPerDay: number | null;
+  dailyQuestionTarget: number | null;
+  onboardingCompletedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

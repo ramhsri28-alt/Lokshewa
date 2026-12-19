@@ -8,6 +8,7 @@ import { DEFAULT_LANGUAGE, DEFAULT_TIMEZONE, ROUTES } from '@shared/constants/ap
 import { SignOutForm } from '@/components/auth/sign-out-form';
 import { AiProviderForm } from '@/components/settings/ai-provider-form';
 import { SettingsForm } from '@/components/settings/settings-form';
+import { OnboardingCard } from '@/components/dashboard/onboarding-card';
 import { ConfigNotice } from '@/components/ui/config-notice';
 import { requireUser } from '@/lib/auth/require-user';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
@@ -90,6 +91,19 @@ export default async function SettingsPage() {
           </div>
         </section>
       ) : null}
+
+      <section className="rounded-md border border-slate-200 bg-white p-4">
+        <h2 className="text-base font-semibold text-slate-900">Study plan (onboarding)</h2>
+        <p className="mt-1 text-sm text-slate-600">Change your exam date, study hours and daily target.</p>
+        <div className="mt-3">
+          <OnboardingCard
+            examDate={preferences?.examDate ?? null}
+            studyHoursPerDay={preferences?.studyHoursPerDay ?? null}
+            dailyQuestionTarget={preferences?.dailyQuestionTarget ?? null}
+            preferredLanguage={preferences?.preferredLanguage ?? DEFAULT_LANGUAGE}
+          />
+        </div>
+      </section>
 
       <div className="flex flex-wrap items-center gap-3">
         <Link href={ROUTES.dashboard} className="text-sm">

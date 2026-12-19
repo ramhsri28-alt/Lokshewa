@@ -30,6 +30,8 @@ export interface DashboardStats {
   documentCount: number;
   noteCount: number;
   latestArticle: NewsArticle | null;
+  /** MCQs solved today (graded attempts active today). */
+  mcqsSolvedToday?: number;
 }
 
 const DAY_MS = 86_400_000;
@@ -139,6 +141,11 @@ export function buildDashboardStats(input: {
     return bTime - aTime;
   });
 
+  const todayKey = dayKeyInTimezone(input.now, input.timezone);
+  const mcqsSolvedToday = graded
+    .filter((a) => attemptActivityDay(a, input.timezone) === todayKey)
+    .reduce((sum, a) => sum + (Number.isFinite(a.correctCount + a.wrongCount) ? a.correctCount + a.wrongCount : 0), 0);
+
   return {
     accuracyPercent:
       answered > 0 ? Math.round((correct / answered) * 1000) / 10 : null,
@@ -157,5 +164,6 @@ export function buildDashboardStats(input: {
     documentCount: input.documents.length,
     noteCount: input.notes.length,
     latestArticle: input.latestArticle,
+    mcqsSolvedToday,
   };
 }

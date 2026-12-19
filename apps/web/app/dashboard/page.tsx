@@ -5,6 +5,7 @@ import { getPreferences, getProfile } from '@services/database/profiles-reposito
 import { APP_NAME, ROUTES } from '@shared/constants/app';
 import { SignOutForm } from '@/components/auth/sign-out-form';
 import { DashboardHome } from '@/components/dashboard/dashboard-home';
+import { MobileTabBar } from '@/components/dashboard/mobile-tab-bar';
 import { DashboardSidebar } from '@/components/dashboard/sidebar';
 import { getDashboardStats } from '@/components/dashboard/dashboard-stats';
 import { ConfigNotice } from '@/components/ui/config-notice';
@@ -35,8 +36,8 @@ export default async function DashboardPage() {
         <div className="flex h-full flex-col justify-between gap-5 rounded-2xl border border-warm-border bg-warm-sidebar/95 p-4 shadow-sm">
           <div className="flex flex-col gap-5">
             <Link href={ROUTES.dashboard} className="flex flex-col items-center gap-1.5 border-b border-warm-border pb-3 pt-2 text-center no-underline">
-              <span aria-hidden="true" className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-orange text-[24px] text-white shadow-sm">📖</span>
-              <span className="font-headline text-card-title text-ink-primary">Lokshewa Desk</span>
+              <span aria-hidden="true" className="flex h-11 w-11 items-center justify-center rounded-xl bg-accent-orange text-[24px] text-white shadow-sm">📚</span>
+              <span className="font-headline text-card-title text-ink-primary">Loksewa Desk</span>
               <span className="text-label-sm text-ink-secondary">Prepare • Practice • Excel</span>
             </Link>
             <DashboardSidebar />
@@ -44,7 +45,7 @@ export default async function DashboardPage() {
           <div className="flex flex-col gap-3 pt-4">
             <div className="rounded-xl border border-warm-border bg-accent-peach/50 p-3 text-center">
               <p className="font-headline text-label-md font-bold text-ink-primary">Dream Big...</p>
-              <p className="font-headline text-label-sm font-bold text-ink-primary">Crack Lokshewa!</p>
+              <p className="font-headline text-label-sm font-bold text-ink-primary">Crack Loksewa!</p>
             </div>
             <div className="flex flex-col items-center gap-1 rounded-xl border border-warm-border bg-warm-pill px-3 py-2 text-center">
               <div className="flex items-center gap-1.5">
@@ -61,28 +62,8 @@ export default async function DashboardPage() {
       </aside>
 
       {/* Main column */}
-      <div className="relative z-10 flex min-w-0 flex-1 flex-col gap-5 p-5 pl-2 md:max-w-[1040px]">
-        {/* Mobile nav strip */}
-        <nav aria-label="Main navigation" className="flex gap-2 overflow-x-auto pb-1 md:hidden">
-          {[
-            { href: ROUTES.dashboard, label: 'Dashboard' },
-            { href: ROUTES.practice, label: 'Practice' },
-            { href: ROUTES.omr, label: 'OMR' },
-            { href: ROUTES.questions, label: 'Questions' },
-            { href: ROUTES.documents, label: 'Notes & PDFs' },
-            { href: ROUTES.currentAffairs, label: 'Current Affairs' },
-            { href: ROUTES.ai, label: 'AI' },
-            { href: ROUTES.settings, label: 'Settings' },
-          ].map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="shrink-0 rounded-full border border-warm-border bg-warm-sidebar/95 px-3 py-1.5 text-label-sm font-semibold text-ink-primary no-underline"
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col gap-5 p-5 pl-2 pb-24 md:max-w-[1040px] md:pb-5">
+        <MobileTabBar />
 
         <DashboardHome
           displayName={profile?.displayName ?? null}
@@ -90,6 +71,13 @@ export default async function DashboardPage() {
           timezone={timezone}
           stats={stats}
           timeZone={timezone}
+          onboarding={{
+            completed: Boolean(preferences?.onboardingCompletedAt),
+            examDate: preferences?.examDate ?? null,
+            studyHoursPerDay: preferences?.studyHoursPerDay ?? null,
+            dailyQuestionTarget: preferences?.dailyQuestionTarget ?? null,
+            preferredLanguage: preferences?.preferredLanguage ?? 'ne',
+          }}
         />
 
         <p className="sr-only">{APP_NAME} — personal study project. Not an official PSC service.</p>

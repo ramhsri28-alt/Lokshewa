@@ -7,13 +7,13 @@ import {
   saveAiOwnerSettings,
 } from '@services/database/ai-settings-repository';
 import { aiOwnerSettingsSchema } from '@shared/schemas/ai-settings';
-import { updateProfileDisplayName, updatePreferences } from '@services/database/profiles-repository';
+import { updateProfileDisplayName, updatePreferences, updateOnboarding } from '@services/database/profiles-repository';
 import { isAppOwner } from '@services/database/news-repository';
 import { fetchOpenAiModels } from '@services/ai/model-list';
 import { aiProviderPresetById } from '@shared/constants/ai-providers';
-import { settingsUpdateSchema } from '@shared/schemas/preferences';
+import { settingsUpdateSchema, onboardingSchema } from '@shared/schemas/preferences';
 import { toFieldErrors } from '@shared/schemas/auth';
-import { ROUTES } from '@shared/constants/app';
+import { ROUTES, DEFAULT_TIMEZONE } from '@shared/constants/app';
 import { CONFIG_ERROR_STATE, type FormState } from '@/lib/form-state';
 import { requireUser } from '@/lib/auth/require-user';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
@@ -181,5 +181,71 @@ export async function fetchAiModelsAction(
       return { models: [], error: 'Server is not configured yet.' };
     }
     return { models: [], error: 'Loading models failed. Try again.' };
+  }
+}
+
+/**
+ * Save onboarding answers for the signed-in user.
+ */
+export async function saveOnboardingAction(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const user = await requireUser(ROUTES.dashboard);
+
+  const parsed = onboardingSchema.safeParse({
+    examDate: (formData.get('examDate') ?? '').toString().trim(),
+    studyHoursPerDay: (formData.get('studyHoursPerDay') ?? '').toString().trim(),
+    dailyQuestionTarget: (formData.get('dailyQuestionTarget') ?? '').toString().trim(),
+    preferredLanguage: (formData.get('preferredLanguage') ?? '').toString(),
+    timezone: (formData.get('timezone') ?? DEFAULT_TIMEZONE).toString().trim(),
+  });
+
+  if (!parsed.success) {
+    return {
+      status: 'error',
+      code: 'invalid_input',
+      message: 'Check the form values and try again.',
+      details: toFieldErrors(parsed.error),
+    };
+  }
+
+  try {
+    const supabase = await createServerSupabaseClient();
+
+    const preferencesResult = await updatePreferences(supabase, user.id, {
+      preferredLanguage: parsed.data.preferredLanguage,
+      timezone: parsed.data.timezone,
+    });
+    if (preferencesResult.error) {
+      return {
+        status: 'error',
+        code: preferencesResult.error.code,
+        message: preferencesResult.error.message,
+      };
+    }
+
+    const onboardingResult = await updateOnboarding(supabase, user.id, {
+      examDate: parsed.data.examDate,
+      studyHoursPerDay: parsed.data.studyHoursPerDay,
+      dailyQuestionTarget: parsed.data.dailyQuestionTarget,
+      preferredLanguage: parsed.data.preferredLanguage,
+      timezone: parsed.data.timezone,
+      completed: true,
+    });
+    if (onboardingResult.error) {
+      return {
+        status: 'error',
+        code: onboardingResult.error.code,
+        message: onboardingResult.error.message,
+      };
+    }
+
+    revalidatePath(ROUTES.dashboard);
+    revalidatePath(ROUTES.settings);
+    return { status: 'success', message: 'Onboarding saved.' };
+  } catch (error) {
+    if (error instanceof ConfigError) return CONFIG_ERROR_STATE;
+    return { status: 'error', code: 'server_error', message: 'Saving failed. Try again.' };
   }
 }
