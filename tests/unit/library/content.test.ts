@@ -33,6 +33,7 @@ function note(overrides: Partial<StudyNote> = {}): StudyNote {
     syllabusMappingStatus: 'unmapped',
     approvedAt: null,
     rejectedAt: null,
+    lastReviewedAt: null,
     createdAt: '2026-12-13T00:00:00.000Z',
     updatedAt: '2026-12-13T00:00:00.000Z',
     ...overrides,

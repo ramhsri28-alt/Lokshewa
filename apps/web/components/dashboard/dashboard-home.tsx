@@ -4,6 +4,7 @@ import { PRACTICE_MODE_LABELS } from '@shared/constants/question-bank';
 import type { DashboardStats } from '@modules/progress-analytics/dashboard-stats';
 import { QuickAiBox } from './quick-ai-box';
 import { OnboardingCard } from './onboarding-card';
+import { Search } from 'lucide-react';
 
 export interface DashboardHomeProps {
   displayName: string | null;
@@ -98,6 +99,9 @@ export function DashboardHome({ displayName, email, stats, timeZone, onboarding 
           </p>
         </div>
         <div className="ml-auto flex items-center gap-2.5 rounded-full border border-warm-border bg-warm-sidebar/95 px-3 py-1.5 shadow-sm">
+          <Link href={ROUTES.search} aria-label="Search" className="rounded-full p-1.5 text-ink-primary no-underline hover:bg-warm-pill">
+            <Search className="h-4 w-4" />
+          </Link>
           <Link
             href={ROUTES.currentAffairs}
             aria-label="Notifications — open Current Affairs"
@@ -354,6 +358,88 @@ export function DashboardHome({ displayName, email, stats, timeZone, onboarding 
         </article>
       </section>
 
+      {/* Weekly progress */}
+      <section aria-label="Weekly progress" className="rounded-2xl border border-warm-border bg-warm-card p-5 shadow-sm">
+        <h2 className="font-headline text-card-title text-ink-primary">Weekly progress</h2>
+        <p className="mt-1 text-body-md text-ink-secondary">Questions solved and notes created in the last 7 days.</p>
+        {allZero(stats.weeklyQuestions ?? []) && allZero(stats.weeklyNotes ?? []) ? (
+          <p className="mt-3 text-body-md text-ink-secondary">No activity yet. Start a quiz or create a note.</p>
+        ) : (
+          <div className="mt-4 flex items-end gap-2">
+            {(stats.weeklyQuestions ?? []).map((q, i) => {
+              const n = (stats.weeklyNotes ?? [])[i] ?? 0;
+              const max = Math.max(1, ...(stats.weeklyQuestions ?? []), ...(stats.weeklyNotes ?? []));
+              const qh = Math.round((q / max) * 80);
+              const nh = Math.round((n / max) * 80);
+              return (
+                <div key={i} className="flex flex-1 flex-col items-center gap-1">
+                  <div className="flex items-end gap-0.5">
+                    <span className="w-2 rounded-t bg-accent-orange" style={{ height: `${qh}px` }} />
+                    <span className="w-2 rounded-t bg-status-emerald" style={{ height: `${nh}px` }} />
+                  </div>
+                  <span className="text-[10px] text-ink-secondary">{i === 6 ? 'Today' : `-${6 - i}d`}</span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <div className="mt-2 flex gap-4 text-label-sm text-ink-secondary">
+          <span className="flex items-center gap-1"><span className="h-2 w-2 rounded bg-accent-orange" /> Questions</span>
+          <span className="flex items-center gap-1"><span className="h-2 w-2 rounded bg-status-emerald" /> Notes</span>
+        </div>
+      </section>
+
+      {/* Streak calendar */}
+      <section aria-label="Streak calendar" className="rounded-2xl border border-warm-border bg-warm-card p-5 shadow-sm">
+        <div className="flex items-center justify-between">
+          <h2 className="font-headline text-card-title text-ink-primary">Streak calendar</h2>
+          <p className="text-label-sm text-ink-secondary">
+            Current {stats.streakDays} · Best {stats.bestStreak ?? stats.streakDays}
+          </p>
+        </div>
+        <MonthGrid activeDays={new Set(stats.activeDaysThisMonth ?? [])} />
+      </section>
+
+      {/* Weak topics */}
+      <section aria-label="Weak topics" className="rounded-2xl border border-warm-border bg-warm-card p-5 shadow-sm">
+        <h2 className="font-headline text-card-title text-ink-primary">Weak topics</h2>
+        {(stats.weakTopics ?? []).length === 0 ? (
+          <p className="mt-2 text-body-md text-ink-secondary">Practice at least 3 questions in a topic to see weak areas.</p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {(stats.weakTopics ?? []).map((topic) => (
+              <li key={topic.id} className="flex items-center justify-between gap-3 rounded-xl border border-warm-border bg-warm-sidebar px-3 py-2">
+                <div>
+                  <p className="text-label-md font-semibold text-ink-primary">{topic.label}</p>
+                  <p className="text-label-sm text-ink-secondary">{topic.accuracy}% accuracy</p>
+                </div>
+                <Link href={ROUTES.practice} className="rounded-full border border-warm-border bg-accent-peach px-3 py-1 text-label-sm font-semibold text-ink-primary no-underline hover:bg-warm-pill">
+                  Practice this
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* Revise today */}
+      <section aria-label="Revise today" className="rounded-2xl border border-warm-border bg-warm-card p-5 shadow-sm">
+        <h2 className="font-headline text-card-title text-ink-primary">Revise today</h2>
+        {(stats.reviseNotes ?? []).length === 0 ? (
+          <p className="mt-2 text-body-md text-ink-secondary">No notes yet. Create or upload notes to revise.</p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {(stats.reviseNotes ?? []).map((note) => (
+              <li key={note.id}>
+                <Link href={`${ROUTES.notes}/${note.id}`} className="text-body-md font-medium text-ink-primary no-underline hover:underline">
+                  {note.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       {/* Library strip */}
       <section aria-label="Your library" className="rounded-2xl border border-warm-border bg-warm-card/90 px-5 py-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -451,5 +537,40 @@ function DailyTargetCard({ target, done }: { target: number; done: number }) {
         </div>
       </div>
     </article>
+  );
+}
+
+function allZero(values: number[]): boolean {
+  return values.length === 0 || values.every((v) => v === 0);
+}
+
+function MonthGrid({ activeDays }: { activeDays: Set<string> }) {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const cells: (number | null)[] = [];
+  for (let i = 0; i < firstDay; i += 1) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d += 1) cells.push(d);
+  const today = now.getDate();
+  return (
+    <div className="mt-3 grid grid-cols-7 gap-1">
+      {cells.map((day, index) => {
+        if (day === null) return <div key={`empty-${index}`} />;
+        const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const active = activeDays.has(key);
+        return (
+          <div
+            key={key}
+            className={`flex h-8 items-center justify-center rounded-md text-xs font-medium ${
+              active ? 'bg-accent-orange text-white' : 'bg-warm-pill text-ink-secondary'
+            } ${day === today ? 'ring-2 ring-accent-orange' : ''}`}
+          >
+            {day}
+          </div>
+        );
+      })}
+    </div>
   );
 }

@@ -776,3 +776,72 @@ export async function countArticlesByCategory(
   }
   return { data: counts, error: null };
 }
+
+export interface DailyQuizQuestion {
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface DailyQuizRecord {
+  userId: string;
+  quizDate: string;
+  questions: DailyQuizQuestion[];
+  createdAt: string;
+}
+
+interface DailyQuizRow {
+  id: string;
+  user_id: string;
+  quiz_date: string;
+  questions: unknown;
+  created_at: string;
+}
+
+export async function getDailyQuiz(
+  client: SupabaseClient,
+  userId: string,
+  quizDate: string,
+): Promise<ApiResult<DailyQuizRecord | null>> {
+  const { data, error } = await client
+    .from('current_affairs_daily_quizzes')
+    .select('id, user_id, quiz_date, questions, created_at')
+    .eq('user_id', userId)
+    .eq('quiz_date', quizDate)
+    .maybeSingle<DailyQuizRow>();
+  if (error) return { data: null, error: mapDatabaseError(error) };
+  if (!data) return { data: null, error: null };
+  return {
+    data: {
+      userId: data.user_id,
+      quizDate: data.quiz_date,
+      questions: Array.isArray(data.questions) ? (data.questions as DailyQuizQuestion[]) : [],
+      createdAt: data.created_at,
+    },
+    error: null,
+  };
+}
+
+export async function insertDailyQuiz(
+  client: SupabaseClient,
+  userId: string,
+  quizDate: string,
+  questions: DailyQuizQuestion[],
+): Promise<ApiResult<DailyQuizRecord>> {
+  const { data, error } = await client
+    .from('current_affairs_daily_quizzes')
+    .insert({ user_id: userId, quiz_date: quizDate, questions })
+    .select('id, user_id, quiz_date, questions, created_at')
+    .single<DailyQuizRow>();
+  if (error || !data) return { data: null, error: mapDatabaseError(error ?? { code: 'PGRST116' }) };
+  return {
+    data: {
+      userId: data.user_id,
+      quizDate: data.quiz_date,
+      questions: Array.isArray(data.questions) ? (data.questions as DailyQuizQuestion[]) : [],
+      createdAt: data.created_at,
+    },
+    error: null,
+  };
+}

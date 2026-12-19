@@ -32,6 +32,12 @@ export interface DashboardStats {
   latestArticle: NewsArticle | null;
   /** MCQs solved today (graded attempts active today). */
   mcqsSolvedToday?: number;
+  weeklyQuestions?: number[];
+  weeklyNotes?: number[];
+  activeDaysThisMonth?: string[];
+  bestStreak?: number;
+  weakTopics?: { id: string; label: string; accuracy: number }[];
+  reviseNotes?: { id: string; title: string }[];
 }
 
 const DAY_MS = 86_400_000;
@@ -146,6 +152,59 @@ export function buildDashboardStats(input: {
     .filter((a) => attemptActivityDay(a, input.timezone) === todayKey)
     .reduce((sum, a) => sum + (Number.isFinite(a.correctCount + a.wrongCount) ? a.correctCount + a.wrongCount : 0), 0);
 
+  const activeDaySet = new Set<string>();
+  for (const attempt of input.attempts) {
+    const day = attemptActivityDay(attempt, input.timezone);
+    if (day) activeDaySet.add(day);
+  }
+  // notes created per day
+  const noteDayCounts = new Map<string, number>();
+  for (const note of input.notes) {
+    const key = dayKeyInTimezone(new Date(note.createdAt), input.timezone);
+    noteDayCounts.set(key, (noteDayCounts.get(key) ?? 0) + 1);
+  }
+  // questions solved per day (graded attempts)
+  const questionDayCounts = new Map<string, number>();
+  for (const attempt of graded) {
+    const day = attemptActivityDay(attempt, input.timezone);
+    if (!day) continue;
+    const count = (Number.isFinite(attempt.correctCount) ? attempt.correctCount : 0) +
+      (Number.isFinite(attempt.wrongCount) ? attempt.wrongCount : 0);
+    questionDayCounts.set(day, (questionDayCounts.get(day) ?? 0) + (count > 0 ? count : 1));
+  }
+
+  const now = input.now;
+  const weeklyQuestions: number[] = [];
+  const weeklyNotes: number[] = [];
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const key = dayKeyInTimezone(new Date(now.getTime() - offset * 86400000), input.timezone);
+    weeklyQuestions.push(questionDayCounts.get(key) ?? 0);
+    weeklyNotes.push(noteDayCounts.get(key) ?? 0);
+  }
+
+  // active days this month
+  const monthPrefix = dayKeyInTimezone(now, input.timezone).slice(0, 7);
+  const activeDaysThisMonth = [...activeDaySet].filter((d) => d.startsWith(monthPrefix));
+
+  // best streak
+  let bestStreak = 0;
+  const sortedDays = [...activeDaySet].sort();
+  // simple: count max consecutive calendar days in set
+  if (sortedDays.length > 0) {
+    let currentRun = 1;
+    for (let i = 1; i < sortedDays.length; i += 1) {
+      const prevMs = parseDayKey(sortedDays[i - 1]!);
+      const currMs = parseDayKey(sortedDays[i]!);
+      if (currMs - prevMs === 86400000) {
+        currentRun += 1;
+      } else {
+        bestStreak = Math.max(bestStreak, currentRun);
+        currentRun = 1;
+      }
+    }
+    bestStreak = Math.max(bestStreak, currentRun);
+  }
+
   return {
     accuracyPercent:
       answered > 0 ? Math.round((correct / answered) * 1000) / 10 : null,
@@ -165,5 +224,9 @@ export function buildDashboardStats(input: {
     noteCount: input.notes.length,
     latestArticle: input.latestArticle,
     mcqsSolvedToday,
+    weeklyQuestions,
+    weeklyNotes,
+    activeDaysThisMonth,
+    bestStreak,
   };
 }

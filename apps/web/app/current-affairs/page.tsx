@@ -7,6 +7,7 @@ import { ConfigNotice } from '@/components/ui/config-notice';
 import { requireUser } from '@/lib/auth/require-user';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 import { CurrentAffairsExplorer } from '@/components/current-affairs/current-affairs-explorer';
+import { DailyQuiz } from '@/components/current-affairs/daily-quiz';
 
 export const metadata: Metadata = { title: 'Current Affairs' };
 
@@ -40,6 +41,8 @@ export default async function CurrentAffairsPage() {
       </div>
 
       <CurrentAffairsExplorer sources={sources} lastSuccessAt={lastSuccessAt} />
+
+      <DailyQuiz />
 
       <p className="text-sm text-slate-600">
         <Link className="font-medium text-slate-900 underline" href={ROUTES.dashboard}>

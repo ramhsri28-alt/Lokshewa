@@ -138,6 +138,7 @@ export interface StudyNote {
   syllabusMappingStatus: MappingStatus;
   approvedAt: string | null;
   rejectedAt: string | null;
+  lastReviewedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

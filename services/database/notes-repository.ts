@@ -17,7 +17,7 @@ import { mapDatabaseError } from './errors';
  */
 
 const NOTE_COLUMNS =
-  'id, user_id, document_id, chapter_id, section_id, kind, title, body, language, status, generation_source, generation_provider, ai_model, revision_of_note_id, syllabus_topic_id, syllabus_mapping_status, approved_at, rejected_at, created_at, updated_at';
+  'id, user_id, document_id, chapter_id, section_id, kind, title, body, language, status, generation_source, generation_provider, ai_model, revision_of_note_id, syllabus_topic_id, syllabus_mapping_status, approved_at, rejected_at, last_reviewed_at, created_at, updated_at';
 
 const SOURCE_COLUMNS = 'id, note_id, document_id, page_number, chapter_id, excerpt, created_at';
 
@@ -40,6 +40,7 @@ interface NoteRow {
   syllabus_mapping_status: string;
   approved_at: string | null;
   rejected_at: string | null;
+  last_reviewed_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -74,6 +75,7 @@ export function toStudyNote(row: NoteRow): StudyNote {
     syllabusMappingStatus: row.syllabus_mapping_status as MappingStatus,
     approvedAt: row.approved_at,
     rejectedAt: row.rejected_at,
+    lastReviewedAt: row.last_reviewed_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -298,4 +300,16 @@ export async function replaceNoteSources(
     .select(SOURCE_COLUMNS);
   if (error) return { data: null, error: mapDatabaseError(error) };
   return { data: (data as SourceRow[] | null)?.map(toSource) ?? [], error: null };
+}
+
+export async function markNoteReviewed(
+  client: SupabaseClient,
+  userId: string,
+  noteId: string,
+): Promise<void> {
+  await client
+    .from('study_notes')
+    .update({ last_reviewed_at: new Date().toISOString() })
+    .eq('id', noteId)
+    .eq('user_id', userId);
 }

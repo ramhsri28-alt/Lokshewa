@@ -16,6 +16,7 @@ const MAIN_TABS = [
 ] as const;
 
 const MORE_ITEMS = [
+  { href: ROUTES.search, label: 'Search' },
   { href: ROUTES.questions, label: 'Question Bank' },
   { href: ROUTES.omr, label: 'OMR Exam' },
   { href: ROUTES.settings, label: 'Settings' },

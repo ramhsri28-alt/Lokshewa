@@ -24,6 +24,7 @@ export const ROUTES = {
   ai: '/ai',
   currentAffairs: '/current-affairs',
   dashboardSources: '/dashboard/sources',
+  search: '/search',
 } as const;
 
 /** Pages that need a verified session. */
@@ -39,6 +40,7 @@ export const PROTECTED_ROUTES: readonly string[] = [
   ROUTES.ai,
   ROUTES.currentAffairs,
   ROUTES.dashboardSources,
+  ROUTES.search,
 ];
 
 /** Pages that a signed-in user does not need. */

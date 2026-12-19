@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ConfigError } from '@services/config/env';
 import { loadNoteBundle } from '@modules/notes-intelligence';
+import { markNoteReviewed } from '@services/database/notes-repository';
 import { listMappingTopicOptions } from '@services/database/documents-repository';
 import { ROUTES } from '@shared/constants/app';
 import {
@@ -59,6 +60,7 @@ export default async function NoteDetailPage({ params }: { params: Promise<{ not
     sourceTextMatch && sourceTextMatch[1] ? sourceTextMatch[1].trim() : null;
   const topics = await listMappingTopicOptions(supabase);
   const editable = note.status !== 'approved';
+  void markNoteReviewed(supabase, user.id, noteId);
 
   return (
     <div className="space-y-6">
